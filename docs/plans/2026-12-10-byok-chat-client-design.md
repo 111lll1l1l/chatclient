@@ -20,7 +20,7 @@ A Python service serves a web UI, talks to the provider, and stores every sessio
 | Session ownership | The server owns session files; the browser only renders |
 | Model fields | Top-level `model` is the setting for the next reply; each assistant message records the model that produced it |
 | Provider profiles | Stored in config; a session references one by `profile_id` |
-| OpenCode Go | A per-profile flag sends `x-opencode-session: <session id>` on chat requests; other providers never receive it |
+| Custom headers | Per-profile name/value headers sent with every request; a value may contain `{session_id}`, which becomes the chat's session id (OpenCode Go needs `x-opencode-session` this way) |
 | Theme | Light |
 
 ## Architecture
@@ -86,19 +86,22 @@ Field notes:
       "base_url": "https://api.deepseek.com/v1",
       "api_key": "sk-...",
       "default_model": "deepseek-chat",
-      "opencode_session": false
+      "headers": {}
     }
   ]
 }
 ```
 
-API responses expose `has_key: true` instead of the key itself.
+API responses expose `has_key: true` instead of the key itself, and the profile's
+`headers` (they are settings the user edits, not secrets).
 
-`opencode_session` makes every chat request that uses the profile carry
-`x-opencode-session: <session id>`. OpenCode Go rejects requests without a
-stable session id per conversation. The UI ticks the box for a new profile
-whose base URL contains `opencode.ai`, until the user sets it. Every upstream
-request also sends `User-Agent: chatclient/<version>`.
+`headers` are sent with every request that uses the profile. A value may contain
+`{session_id}`, replaced with the chat's session id; outside a chat (model lists)
+a header that is nothing but the placeholder is left out. OpenCode Go rejects
+chat requests without a stable session id per conversation, so its profile
+carries `"x-opencode-session": "{session_id}"`. Profiles saved by an older
+version with the `opencode_session` flag are read as if they had that header.
+Every upstream request also sends `User-Agent: chatclient/<version>`.
 
 ### Model list cache: `data/models/<profile>.json`
 

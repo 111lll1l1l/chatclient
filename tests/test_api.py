@@ -67,9 +67,34 @@ async def test_upstream_request_carries_the_conversation(client: httpx.AsyncClie
     }
 
 
-async def test_session_header_follows_the_profile_setting(client: httpx.AsyncClient, upstream: Upstream) -> None:
+async def test_a_legacy_profile_flag_becomes_a_session_header(
+    client: httpx.AsyncClient, upstream: Upstream, data_dir: Path
+) -> None:
     upstream.handler = lambda request: stream("ok")
-    await add_profile(client)  # off by default
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "config.json").write_text(
+        json.dumps({
+            "active_profile_id": "go",
+            "profiles": [{
+                "id": "go",
+                "name": "Go",
+                "base_url": "https://api.test/v1",
+                "api_key": "sk-test",
+                "default_model": "test-model",
+                "opencode_session": True,
+            }],
+        }),
+        encoding="utf-8",
+    )
+
+    session = await add_session(client, profile_id="go", model="test-model")
+    await chat(client, session["id"], {"content": "hi"})
+    assert upstream.requests[-1].headers["x-opencode-session"] == session["id"]
+
+
+async def test_custom_headers_follow_the_profile(client: httpx.AsyncClient, upstream: Upstream) -> None:
+    upstream.handler = lambda request: stream("ok")
+    await add_profile(client)  # no custom headers by default
     plain = await add_session(client, model="test-model")
     await chat(client, plain["id"], {"content": "hi"})
     assert "x-opencode-session" not in upstream.requests[-1].headers
@@ -78,19 +103,28 @@ async def test_session_header_follows_the_profile_setting(client: httpx.AsyncCli
         client,
         name="OpenCode Go",
         base_url="https://opencode.ai/inference/go/v1",
-        opencode_session=True,
+        headers={"x-opencode-session": "{session_id}", "x-route": "eu"},
     )
-    assert [p["opencode_session"] for p in created["profiles"]] == [False, True]
+    assert [p["headers"] for p in created["profiles"]] == [
+        {},
+        {"x-opencode-session": "{session_id}", "x-route": "eu"},
+    ]
     go = await add_session(client, profile_id="opencode-go", model="test-model")
     await chat(client, go["id"], {"content": "hi"})
     assert upstream.requests[-1].headers["x-opencode-session"] == go["id"]
+    assert upstream.requests[-1].headers["x-route"] == "eu"
 
-    # Switching it off again stops the header.
-    response = await client.put("/api/profiles/opencode-go", json={"opencode_session": False})
-    assert response.json()["profiles"][1]["opencode_session"] is False
-    off = await add_session(client, profile_id="opencode-go", model="test-model")
-    await chat(client, off["id"], {"content": "hi"})
+    # Replacing the headers changes what is sent.
+    response = await client.put("/api/profiles/opencode-go", json={"headers": {"x-only": "1"}})
+    assert response.json()["profiles"][1]["headers"] == {"x-only": "1"}
+    other = await add_session(client, profile_id="opencode-go", model="test-model")
+    await chat(client, other["id"], {"content": "hi"})
     assert "x-opencode-session" not in upstream.requests[-1].headers
+    assert upstream.requests[-1].headers["x-only"] == "1"
+
+    # An invalid header name is refused.
+    bad = await client.put("/api/profiles/opencode-go", json={"headers": {"bad name": "1"}})
+    assert bad.status_code == 422
 
 
 async def test_switching_model_keeps_the_record_on_earlier_replies(

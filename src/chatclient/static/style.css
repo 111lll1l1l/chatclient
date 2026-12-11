@@ -322,9 +322,21 @@ dialog::backdrop { background: var(--overlay); }
 label.checkbox { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: var(--text); cursor: pointer; }
 label.checkbox input { width: auto; padding: 0; margin-top: 3px; flex-shrink: 0; }
 #profile-form label.checkbox { font-size: 14px; }
-#profile-form label.checkbox code { font-size: 12px; background: var(--raised); border-radius: 4px; padding: 1px 4px; }
+label.checkbox code, .headers-field code { font-size: 12px; background: var(--raised); border-radius: 4px; padding: 1px 4px; }
 #thinking-hint code { font-size: 12px; background: var(--raised); border-radius: 4px; padding: 1px 4px; }
 #thinking-hint { overflow-wrap: anywhere; }
+
+/* Custom request headers, one row per header. */
+.headers-field { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.headers-field .field-title { display: block; font-size: 13px; color: var(--muted); }
+.headers-field .hint { margin-top: 4px; }
+.header-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.header-row { display: flex; align-items: center; gap: 6px; }
+.header-row input { flex: 1; min-width: 0; }
+.header-row .header-name { flex: 0 0 42%; }
+.header-row .header-remove { border: 0; background: transparent; color: var(--muted); font-size: 16px; padding: 0 4px; }
+.header-row .header-remove:hover:not(:disabled) { color: var(--danger); }
+#add-header.small { align-self: flex-start; margin-top: 8px; padding: 3px 9px; font-size: 13px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
 @media (max-width: 900px) {

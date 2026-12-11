@@ -1,8 +1,10 @@
 """Provider profiles and API keys, stored in ``data/config.json``.
 
-A profile is a saved connection to a provider: name, base URL, API key and
-default model. The key is stored in plain text on the local machine and is
-never sent to the browser; API responses expose ``has_key`` instead.
+A profile is a saved connection to a provider: name, base URL, API key, default
+model and optional extra request headers. The key is stored in plain text on the
+local machine and is never sent to the browser; API responses expose ``has_key``
+instead. Custom headers are ordinary settings and are sent to the browser so
+they can be edited, so they must not hold secrets.
 """
 
 from __future__ import annotations
@@ -13,13 +15,18 @@ import shutil
 import threading
 from pathlib import Path
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .storage import atomic_write_json, now_iso, read_json
 
 logger = logging.getLogger(__name__)
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
+# RFC 7230 token characters.
+_HEADER_NAME_RE = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
+
+# Replaced with the chat's session id when a request is sent.
+SESSION_ID_PLACEHOLDER = "{session_id}"
 
 
 class ProfileNotFound(KeyError):
@@ -45,14 +52,43 @@ class Profile(BaseModel):
     base_url: str
     api_key: str = ""
     default_model: str = ""
-    # OpenCode Go rejects chat requests without a stable session id: when this
-    # is on, every chat request carries ``x-opencode-session: <session id>``.
-    opencode_session: bool = False
+    # Extra headers sent with every request for this profile. A header value
+    # may contain {session_id}, replaced with the chat's session id (OpenCode
+    # Go wants it in x-opencode-session).
+    headers: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("base_url")
     @classmethod
     def _check_base_url(cls, value: str) -> str:
         return normalise_base_url(value)
+
+    @field_validator("headers")
+    @classmethod
+    def _check_headers(cls, value: dict[str, str]) -> dict[str, str]:
+        clean: dict[str, str] = {}
+        for raw_name, raw_value in value.items():
+            name = str(raw_name).strip()
+            if not name:
+                continue
+            if not _HEADER_NAME_RE.match(name):
+                raise ValueError(f"Invalid header name: {raw_name!r}")
+            text = str(raw_value).strip()
+            if "\r" in text or "\n" in text:
+                raise ValueError(f"Header {name!r} must be a single line")
+            clean[name] = text
+        return clean
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy_session_flag(cls, data: object) -> object:
+        """Profiles saved before custom headers used an ``opencode_session`` flag."""
+        if isinstance(data, dict) and "opencode_session" in data:
+            data = dict(data)
+            if data.pop("opencode_session"):
+                headers = dict(data.get("headers") or {})
+                headers.setdefault("x-opencode-session", SESSION_ID_PLACEHOLDER)
+                data["headers"] = headers
+        return data
 
 
 class ProfileView(BaseModel):
@@ -63,7 +99,7 @@ class ProfileView(BaseModel):
     base_url: str
     default_model: str
     has_key: bool
-    opencode_session: bool
+    headers: dict[str, str]
 
 
 def profile_view(profile: Profile) -> ProfileView:
@@ -73,7 +109,7 @@ def profile_view(profile: Profile) -> ProfileView:
         base_url=profile.base_url,
         default_model=profile.default_model,
         has_key=bool(profile.api_key),
-        opencode_session=profile.opencode_session,
+        headers=profile.headers,
     )
 
 
@@ -121,7 +157,7 @@ class ConfigStore:
         base_url: str,
         api_key: str = "",
         default_model: str = "",
-        opencode_session: bool = False,
+        headers: dict[str, str] | None = None,
     ) -> Config:
         with self._lock:
             config = self.load()
@@ -138,7 +174,7 @@ class ConfigStore:
                     base_url=base_url,
                     api_key=api_key,
                     default_model=default_model.strip(),
-                    opencode_session=opencode_session,
+                    headers=dict(headers or {}),
                 )
             )
             if config.active_profile_id is None:
@@ -154,9 +190,13 @@ class ConfigStore:
         base_url: str | None = None,
         api_key: str | None = None,
         default_model: str | None = None,
-        opencode_session: bool | None = None,
+        headers: dict[str, str] | None = None,
     ) -> Config:
-        """Update a profile. ``api_key=None`` keeps the stored key; ``""`` clears it."""
+        """Update a profile.
+
+        ``api_key=None`` keeps the stored key; ``""`` clears it. The same holds
+        for ``headers``: None keeps them, ``{}`` clears them.
+        """
         with self._lock:
             config = self.load()
             profile = _find(config, profile_id)
@@ -168,8 +208,10 @@ class ConfigStore:
                 profile.api_key = api_key
             if default_model is not None:
                 profile.default_model = default_model.strip()
-            if opencode_session is not None:
-                profile.opencode_session = opencode_session
+            if headers is not None:
+                profile.headers = Profile(
+                    id=profile.id, name=profile.name, base_url=profile.base_url, headers=headers
+                ).headers
             self.save(config)
             return config
 

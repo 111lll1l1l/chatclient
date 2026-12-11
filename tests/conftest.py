@@ -84,7 +84,7 @@ async def add_profile(
     base_url: str = "https://api.test/v1",
     api_key: str = "sk-test",
     default_model: str = "test-model",
-    opencode_session: bool = False,
+    headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     response = await client.post(
         "/api/profiles",
@@ -93,7 +93,7 @@ async def add_profile(
             "base_url": base_url,
             "api_key": api_key,
             "default_model": default_model,
-            "opencode_session": opencode_session,
+            "headers": headers or {},
         },
     )
     assert response.status_code == 201, response.text

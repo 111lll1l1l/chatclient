@@ -42,22 +42,71 @@ def test_update_keeps_or_clears_the_key(store: ConfigStore) -> None:
     assert cleared.profiles[0].api_key == ""
 
 
-def test_session_header_flag_is_off_by_default_and_can_be_toggled(store: ConfigStore) -> None:
+def test_headers_are_kept_and_can_be_replaced_or_cleared(store: ConfigStore) -> None:
     created = store.create(name="Test", base_url="https://api.test/v1")
-    assert created.profiles[0].opencode_session is False
-    assert profile_view(created.profiles[0]).opencode_session is False
+    assert created.profiles[0].headers == {}
+    assert profile_view(created.profiles[0]).headers == {}
 
-    enabled = store.create(name="Go", base_url="https://opencode.ai/inference/go/v1", opencode_session=True)
-    assert enabled.profiles[1].opencode_session is True
-    assert store.get("go").opencode_session is True
+    headers = {"x-opencode-session": "{session_id}", "x-route": "eu"}
+    saved = store.create(name="Go", base_url="https://opencode.ai/inference/go/v1", headers=headers)
+    assert saved.profiles[1].headers == headers
+    assert store.get("go").headers == headers
+    assert profile_view(store.get("go")).headers == headers
 
-    # An update that does not mention the flag leaves it alone.
+    # An update that does not mention headers leaves them alone.
     renamed = store.update("go", name="Renamed")
-    assert renamed.profiles[1].opencode_session is True
+    assert renamed.profiles[1].headers == headers
 
-    switched_off = store.update("go", opencode_session=False)
-    assert switched_off.profiles[1].opencode_session is False
-    assert profile_view(store.get("go")).opencode_session is False
+    replaced = store.update("go", headers={"x-only": "1"})
+    assert replaced.profiles[1].headers == {"x-only": "1"}
+
+    cleared = store.update("go", headers={})
+    assert cleared.profiles[1].headers == {}
+
+
+def test_header_names_and_values_are_checked(store: ConfigStore) -> None:
+    for bad_name in ("x bad", "x:y", "naïve"):
+        with pytest.raises(ValidationError):
+            store.create(name="Bad", base_url="https://api.test/v1", headers={bad_name: "1"})
+    with pytest.raises(ValidationError):
+        store.create(name="Bad", base_url="https://api.test/v1", headers={"x-a": "one\ntwo"})
+
+    # Surrounding whitespace is trimmed, empty names dropped.
+    config = store.create(
+        name="Spaced",
+        base_url="https://api.test/v1",
+        headers={"  x-a  ": " 1 ", "": "dropped"},
+    )
+    assert config.profiles[0].headers == {"x-a": "1"}
+
+
+def test_a_profile_saved_with_the_old_session_flag_gets_a_header(store: ConfigStore) -> None:
+    store.path.parent.mkdir(parents=True, exist_ok=True)
+    store.path.write_text(
+        json.dumps({
+            "active_profile_id": "go",
+            "profiles": [{
+                "id": "go",
+                "name": "Go",
+                "base_url": "https://opencode.ai/inference/go/v1",
+                "api_key": "",
+                "default_model": "kimi-k3",
+                "opencode_session": True,
+            }],
+        }),
+        encoding="utf-8",
+    )
+
+    profile = store.get("go")
+    assert profile.headers == {"x-opencode-session": "{session_id}"}
+    assert "opencode_session" not in profile.model_dump()
+
+    # A profile with the flag off gains no header.
+    store.path.write_text(
+        json.dumps({"profiles": [{"id": "plain", "name": "Plain", "base_url": "https://api.test/v1"}]}),
+        encoding="utf-8",
+    )
+    assert store.get("plain").headers == {}
 
 
 def test_delete_moves_the_active_profile(store: ConfigStore) -> None:

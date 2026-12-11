@@ -49,8 +49,8 @@ class ProfileBody(BaseModel):
     base_url: str
     api_key: str = ""
     default_model: str = ""
-    # Send ``x-opencode-session`` with each chat's session id (OpenCode Go).
-    opencode_session: bool = False
+    # Extra request headers; a value may contain {session_id}.
+    headers: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("base_url")
     @classmethod
@@ -64,7 +64,8 @@ class ProfileUpdate(BaseModel):
     # None keeps the stored key; "" clears it.
     api_key: str | None = None
     default_model: str | None = None
-    opencode_session: bool | None = None
+    # None keeps the stored headers; {} clears them.
+    headers: dict[str, str] | None = None
 
     @field_validator("base_url")
     @classmethod
@@ -208,7 +209,7 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
             base_url=body.base_url,
             api_key=body.api_key,
             default_model=body.default_model,
-            opencode_session=body.opencode_session,
+            headers=body.headers,
         )
         return _config_response(config)
 

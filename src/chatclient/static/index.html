@@ -102,10 +102,16 @@
       <input id="profile-api-key" type="password" placeholder="sk-…">
       <label for="profile-default-model">Default model</label>
       <input id="profile-default-model" placeholder="deepseek-chat">
-      <label class="checkbox" for="profile-opencode-session">
-        <input id="profile-opencode-session" type="checkbox">
-        <span>Send <code>x-opencode-session</code> with each chat's session id (OpenCode Go)</span>
-      </label>
+
+      <div class="headers-field">
+        <span class="field-title">Custom headers</span>
+        <p class="hint">
+          Sent with every request for this profile. <code>{session_id}</code> becomes the
+          chat's session id — OpenCode Go needs <code>x-opencode-session</code> that way.
+        </p>
+        <div id="profile-headers" class="header-rows"></div>
+        <button id="add-header" type="button" class="small">Add header</button>
+      </div>
       <p id="settings-error" class="error" hidden></p>
       <div class="dialog-actions">
         <button id="profile-cancel" type="button" hidden>Cancel edit</button>

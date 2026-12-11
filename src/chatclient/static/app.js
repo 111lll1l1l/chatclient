@@ -11,7 +11,6 @@ const state = {
   warnings: [],
   current: null,         // the open session, as the server has it
   editingProfileId: null, // profile being edited in Settings, or null
-  profileSessionTouched: false, // the user set the session-header box themselves
   models: [],            // model ids fetched for the open session's profile
   modelEfforts: new Map(), // model id -> thinking levels it reports, when known
   modelLists: new Map(),   // profile id -> the list the server has saved
@@ -40,7 +39,6 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const activeProfile = () => state.profiles.find((p) => p.id === state.activeProfileId) || null;
 const profileById = (id) => state.profiles.find((p) => p.id === id) || null;
 const sessionProfile = (session) => (session && profileById(session.profile_id)) || activeProfile();
-const isOpenCodeUrl = (url) => /opencode\.ai/i.test(url);
 
 /* ---------------------------------------------------------------------------
  * API
@@ -1129,7 +1127,7 @@ function renderProfileList() {
       profile.base_url,
       profile.default_model || 'no default model',
       profile.has_key ? 'key set' : 'no key',
-      sessionHeaderNote(profile)
+      headerNote(profile)
     ].filter(Boolean).join(' · ');
     info.append(name, meta);
 
@@ -1156,32 +1154,73 @@ function makeButton(label, onClick, { disabled = false, title = '' } = {}) {
   return button;
 }
 
-function sessionHeaderNote(profile) {
-  if (profile.opencode_session) return 'session header on';
-  if (isOpenCodeUrl(profile.base_url)) return 'session header off (OpenCode Go needs it)';
-  return '';
+function headerNote(profile) {
+  const count = Object.keys(profile.headers || {}).length;
+  return count ? `${count} custom header${count > 1 ? 's' : ''}` : '';
+}
+
+function addHeaderRow(name = '', value = '') {
+  const row = document.createElement('div');
+  row.className = 'header-row';
+
+  const nameInput = document.createElement('input');
+  nameInput.className = 'header-name';
+  nameInput.placeholder = 'x-opencode-session';
+  nameInput.value = name;
+  nameInput.setAttribute('aria-label', 'Header name');
+
+  const valueInput = document.createElement('input');
+  valueInput.className = 'header-value';
+  valueInput.placeholder = '{session_id}';
+  valueInput.value = value;
+  valueInput.setAttribute('aria-label', 'Header value');
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'header-remove';
+  remove.textContent = '×';
+  remove.title = 'Remove header';
+  remove.setAttribute('aria-label', 'Remove header');
+  remove.addEventListener('click', () => row.remove());
+
+  row.append(nameInput, valueInput, remove);
+  $('profile-headers').appendChild(row);
+  return row;
+}
+
+function renderHeaderRows(headers) {
+  $('profile-headers').textContent = '';
+  for (const [name, value] of Object.entries(headers || {})) addHeaderRow(name, value);
+}
+
+function collectHeaders() {
+  const headers = {};
+  for (const row of $('profile-headers').querySelectorAll('.header-row')) {
+    const name = row.querySelector('.header-name').value.trim();
+    if (!name) continue;
+    headers[name] = row.querySelector('.header-value').value.trim();
+  }
+  return headers;
 }
 
 function resetProfileForm() {
   state.editingProfileId = null;
-  state.profileSessionTouched = false;
   $('profile-form').reset();
   $('profile-form-title').textContent = 'Add a profile';
   $('profile-api-key').placeholder = 'sk-…';
   $('profile-cancel').hidden = true;
+  renderHeaderRows({});
 }
 
 function editProfile(profile) {
   state.editingProfileId = profile.id;
-  // The stored setting is the user's choice: do not follow the base URL here.
-  state.profileSessionTouched = true;
   $('profile-form-title').textContent = `Edit ${profile.name}`;
   $('profile-name').value = profile.name;
   $('profile-base-url').value = profile.base_url;
   $('profile-api-key').value = '';
   $('profile-api-key').placeholder = profile.has_key ? 'Leave blank to keep the current key' : 'No key set';
   $('profile-default-model').value = profile.default_model;
-  $('profile-opencode-session').checked = Boolean(profile.opencode_session);
+  renderHeaderRows(profile.headers);
   $('profile-cancel').hidden = false;
   $('profile-name').focus();
 }
@@ -1192,7 +1231,7 @@ async function saveProfile(event) {
     name: $('profile-name').value.trim(),
     base_url: $('profile-base-url').value.trim(),
     default_model: $('profile-default-model').value.trim(),
-    opencode_session: $('profile-opencode-session').checked
+    headers: collectHeaders()
   };
   const key = $('profile-api-key').value;
   const editing = state.editingProfileId;
@@ -1296,14 +1335,9 @@ function bindEvents() {
 
   $('profile-form').addEventListener('submit', saveProfile);
   $('profile-cancel').addEventListener('click', resetProfileForm);
-  // For a new profile the box follows the base URL until the user sets it.
-  $('profile-base-url').addEventListener('input', () => {
-    if (!state.profileSessionTouched) {
-      $('profile-opencode-session').checked = isOpenCodeUrl($('profile-base-url').value);
-    }
-  });
-  $('profile-opencode-session').addEventListener('change', () => {
-    state.profileSessionTouched = true;
+  $('add-header').addEventListener('click', () => {
+    const row = addHeaderRow();
+    row.querySelector('.header-name').focus();
   });
 }
 

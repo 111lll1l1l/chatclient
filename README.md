@@ -50,11 +50,19 @@ Open **Settings**, add a profile and save it:
 The base URL must include `/v1` when the provider requires it. Local providers
 such as Ollama (`http://localhost:11434/v1`) work without an API key.
 
-For an [OpenCode Go](https://opencode.ai/docs/console/go/) profile, tick **Send
-`x-opencode-session`**. That service rejects chat requests without a stable
-session id per conversation; with the box ticked, every chat request carries
-`x-opencode-session: <session id>`. The box is ticked automatically when the
-base URL contains `opencode.ai`, and nothing extra is sent to other providers.
+A profile can send **custom headers** with every request. In *Settings*, add a
+name/value row; a value may contain `{session_id}`, which becomes that chat's
+session id. Nothing is sent for other profiles.
+
+For an [OpenCode Go](https://opencode.ai/docs/console/go/) profile that service
+requires a stable session id per conversation, so add one header:
+
+| Name | Value |
+|---|---|
+| `x-opencode-session` | `{session_id}` |
+
+Headers are stored in plain text in `config.json` and shown in Settings, so keep
+secrets in the **API key** field, not in a header.
 
 To pick a model from what the provider offers, use **Fetch** in *Session
 settings*. It loads the provider's model list into a dropdown under the model
@@ -151,6 +159,8 @@ says so, rather than presenting the fragment as a finished answer.
 
 - The API key is stored in plain text in `data/config.json` and is never sent to
   the browser; the API reports only whether a key is set.
+- Custom headers are ordinary settings: they are stored in plain text and sent
+  to the browser so they can be edited. Put credentials in the API key field.
 - The service binds `127.0.0.1` and has no authentication. Do not expose it to a
   network.
 

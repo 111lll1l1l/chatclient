@@ -12,6 +12,7 @@ from chatclient.config import Profile
 from chatclient.llm import (
     USER_AGENT,
     UpstreamError,
+    build_headers,
     build_payload,
     chat_url,
     describe_connection_error,
@@ -212,7 +213,7 @@ async def test_stream_reads_the_short_reasoning_field_as_well() -> None:
     assert parts == [("reasoning", "why"), ("content", "ok")]
 
 
-async def test_stream_identifies_the_client_and_omits_the_session_header_by_default() -> None:
+async def test_stream_identifies_the_client_and_omits_custom_headers_by_default() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["user-agent"] == USER_AGENT
         assert "x-opencode-session" not in request.headers
@@ -222,15 +223,50 @@ async def test_stream_identifies_the_client_and_omits_the_session_header_by_defa
         assert [part async for part in stream_chat(client, PROFILE, make_session())] == [("content", "ok")]
 
 
-async def test_stream_sends_the_session_header_when_the_profile_asks_for_it() -> None:
+async def test_stream_sends_custom_headers_with_the_session_id() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["x-opencode-session"] == "a" * 32
+        assert request.headers["x-route"] == "eu"
         return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse_body([token("ok")]))
 
-    profile = PROFILE.model_copy(update={"opencode_session": True})
+    profile = PROFILE.model_copy(
+        update={"headers": {"x-opencode-session": "{session_id}", "x-route": "eu"}}
+    )
     async with client_for(handler) as client:
         parts = [part async for part in stream_chat(client, profile, make_session(id="a" * 32))]
     assert parts == [("content", "ok")]
+
+
+def test_build_headers_substitutes_the_session_id() -> None:
+    headers = build_headers(
+        "sk-1",
+        "abc123",
+        {"x-opencode-session": "{session_id}", "x-static": "1", "x-prefixed": "chat-{session_id}"},
+    )
+    assert headers["Authorization"] == "Bearer sk-1"
+    assert headers["x-opencode-session"] == "abc123"
+    assert headers["x-static"] == "1"
+    assert headers["x-prefixed"] == "chat-abc123"
+
+
+def test_a_session_header_is_left_out_when_there_is_no_session() -> None:
+    # Model lists have no chat: a header that only holds a session id is skipped.
+    headers = build_headers("", None, {"x-opencode-session": "{session_id}", "x-static": "1"})
+    assert "x-opencode-session" not in headers
+    assert headers["x-static"] == "1"
+
+
+async def test_custom_headers_are_not_sent_with_model_lists_that_need_a_session() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "x-opencode-session" not in request.headers
+        assert request.headers["x-static"] == "1"
+        return httpx.Response(200, json={"data": [{"id": "a"}]})
+
+    profile = PROFILE.model_copy(
+        update={"headers": {"x-opencode-session": "{session_id}", "x-static": "1"}}
+    )
+    async with client_for(handler) as client:
+        await list_models(client, profile)
 
 
 async def test_stream_without_a_key_sends_no_authorization() -> None:

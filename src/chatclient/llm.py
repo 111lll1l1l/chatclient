@@ -9,7 +9,7 @@ from typing import Any, AsyncIterator
 import httpx
 
 from . import __version__
-from .config import Profile
+from .config import SESSION_ID_PLACEHOLDER, Profile
 from .store import Session
 
 logger = logging.getLogger(__name__)
@@ -37,17 +37,27 @@ def models_url(base_url: str) -> str:
     return f"{base_url.rstrip('/')}/models"
 
 
-def build_headers(api_key: str, session_id: str | None = None) -> dict[str, str]:
+def build_headers(
+    api_key: str,
+    session_id: str | None = None,
+    custom: dict[str, str] | None = None,
+) -> dict[str, str]:
     """Headers for an upstream request.
 
-    ``session_id`` adds OpenCode Go's ``x-opencode-session`` header, which that
-    service uses to route requests and reuse prompt caches per conversation.
+    ``custom`` comes from the profile. A value containing ``{session_id}`` gets
+    the chat's session id, which is how OpenCode Go's ``x-opencode-session``
+    works; outside a chat (model lists) such a header is left out.
     """
     headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    if session_id:
-        headers["x-opencode-session"] = session_id
+    for name, template in (custom or {}).items():
+        value = template
+        if SESSION_ID_PLACEHOLDER in value:
+            if not session_id:
+                continue
+            value = value.replace(SESSION_ID_PLACEHOLDER, session_id)
+        headers[name] = value
     return headers
 
 
@@ -166,7 +176,7 @@ async def stream_chat(
     fails. Cancelling the iterator closes the upstream connection.
     """
     payload = build_payload(session)
-    headers = build_headers(profile.api_key, session.id if profile.opencode_session else None)
+    headers = build_headers(profile.api_key, session.id, profile.headers)
     try:
         async with client.stream(
             "POST",
@@ -281,7 +291,9 @@ async def list_models(client: httpx.AsyncClient, profile: Profile) -> list[dict[
     Each entry is ``{"id": ..., "reasoning_efforts": [...] | None}``.
     """
     try:
-        response = await client.get(models_url(profile.base_url), headers=build_headers(profile.api_key))
+        response = await client.get(
+            models_url(profile.base_url), headers=build_headers(profile.api_key, None, profile.headers)
+        )
     except httpx.HTTPError as exc:
         raise UpstreamError(describe_connection_error(profile.base_url, exc)) from exc
     if response.status_code >= 400:
