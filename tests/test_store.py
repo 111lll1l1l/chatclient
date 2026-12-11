@@ -1,0 +1,240 @@
+"""Session store: one JSON file per session."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from chatclient.store import (
+    DEFAULT_TITLE,
+    CorruptSession,
+    InvalidSessionId,
+    Message,
+    SessionNotFound,
+    SessionStore,
+    make_title,
+)
+from chatclient.storage import now_iso
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> SessionStore:
+    return SessionStore(tmp_path / "sessions")
+
+
+def test_create_writes_one_json_file(store: SessionStore) -> None:
+    session = store.create(model="m", system_prompt="be brief", temperature=0.2)
+
+    path = store.directory / f"{session.id}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["id"] == session.id
+    assert data["title"] == DEFAULT_TITLE
+    assert data["model"] == "m"
+    assert data["system_prompt"] == "be brief"
+    assert data["temperature"] == 0.2
+    assert data["messages"] == []
+    assert store.get(session.id) == session
+
+
+def test_append_message_persists(store: SessionStore) -> None:
+    session = store.create(model="m")
+    store.append_message(session.id, Message(role="user", content="hi", created_at=now_iso()))
+    updated = store.append_message(
+        session.id, Message(role="assistant", content="hello", created_at=now_iso(), model="m")
+    )
+
+    assert [m.role for m in updated.messages] == ["user", "assistant"]
+    assert updated.messages[0].model is None
+    assert updated.messages[1].model == "m"
+    assert store.get(session.id).messages[1].content == "hello"
+
+
+def test_update_changes_only_the_given_fields(store: SessionStore) -> None:
+    session = store.create(model="m", system_prompt="keep me")
+    updated = store.update(session.id, model="other", temperature=1.5)
+
+    assert (updated.model, updated.temperature) == ("other", 1.5)
+    assert updated.system_prompt == "keep me"
+    assert store.get(session.id).model == "other"
+
+
+def test_thinking_level_defaults_to_default_and_can_change(store: SessionStore) -> None:
+    session = store.create(model="m")
+    assert session.reasoning_effort is None
+
+    for level in ("none", "minimal", "low", "medium", "high", "xhigh", "max"):
+        updated = store.update(session.id, reasoning_effort=level)
+        assert updated.reasoning_effort == level
+        assert store.get(session.id).reasoning_effort == level
+
+    cleared = store.update(session.id, reasoning_effort=None)
+    assert cleared.reasoning_effort is None
+
+
+def test_a_thinking_level_must_be_known(store: SessionStore) -> None:
+    session = store.create()
+    for bad in ("maximum", "HIGH", "medium!", "x-high"):
+        with pytest.raises(ValueError):
+            store.update(session.id, reasoning_effort=bad)
+
+
+def test_a_session_saved_with_the_old_off_value_still_loads(store: SessionStore) -> None:
+    session = store.create()
+    path = store.directory / f"{session.id}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["reasoning_effort"] = "off"  # the value the previous version wrote
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    loaded = store.get(session.id)
+    assert loaded.reasoning_effort == "none"
+    assert [summary.id for summary in store.list()[0]] == [session.id]
+
+
+def test_renaming_does_not_change_the_update_time(store: SessionStore, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = iter(["2026-12-10T10:00:00+08:00", "2026-12-10T10:05:00+08:00", "2026-12-10T10:10:00+08:00"])
+    monkeypatch.setattr("chatclient.store.now_iso", lambda: next(clock))
+    session = store.create()
+    assert session.updated_at == "2026-12-10T10:00:00+08:00"
+
+    renamed = store.update(session.id, title="A new name")
+    assert renamed.title == "A new name"
+    assert renamed.updated_at == "2026-12-10T10:00:00+08:00"
+
+    # Any other change is a conversation event and does move the time.
+    changed = store.update(session.id, model="other")
+    assert changed.updated_at == "2026-12-10T10:05:00+08:00"
+
+
+def test_create_accepts_a_thinking_level(store: SessionStore) -> None:
+    assert store.create(reasoning_effort="low").reasoning_effort == "low"
+
+
+@pytest.mark.parametrize("field", ["id", "messages", "created_at", "nonsense"])
+def test_update_refuses_protected_fields(store: SessionStore, field: str) -> None:
+    session = store.create()
+    with pytest.raises(ValueError):
+        store.update(session.id, **{field: "x"})
+
+
+def test_delete_removes_the_file(store: SessionStore) -> None:
+    session = store.create()
+    store.delete(session.id)
+    assert not (store.directory / f"{session.id}.json").exists()
+    with pytest.raises(SessionNotFound):
+        store.get(session.id)
+    with pytest.raises(SessionNotFound):
+        store.delete(session.id)
+
+
+def test_duplicate_copies_the_conversation(store: SessionStore) -> None:
+    source = store.create(
+        profile_id="p1",
+        model="m",
+        system_prompt="be brief",
+        temperature=1.2,
+        reasoning_effort="high",
+    )
+    store.append_message(source.id, Message(role="user", content="hi", created_at=now_iso()))
+    store.append_message(
+        source.id,
+        Message(role="assistant", content="hello", created_at=now_iso(), model="m", reasoning="why"),
+    )
+
+    copy = store.duplicate(source.id)
+
+    assert copy.id != source.id
+    assert copy.title == source.title == "New chat"
+    assert (copy.created_at, copy.updated_at) == (source.created_at, source.updated_at)
+    assert (copy.profile_id, copy.model, copy.system_prompt) == ("p1", "m", "be brief")
+    assert (copy.temperature, copy.reasoning_effort) == (1.2, "high")
+    assert [(m.role, m.content, m.model, m.reasoning) for m in copy.messages] == [
+        ("user", "hi", None, None),
+        ("assistant", "hello", "m", "why"),
+    ]
+    assert store.get(copy.id).messages[1].content == "hello"
+    assert (store.directory / f"{copy.id}.json").exists()
+
+
+def test_duplicate_leaves_the_original_alone(store: SessionStore) -> None:
+    source = store.create(model="m")
+    store.append_message(source.id, Message(role="user", content="hi", created_at=now_iso()))
+    copy = store.duplicate(source.id)
+
+    store.append_message(copy.id, Message(role="user", content="only in the copy", created_at=now_iso()))
+
+    assert [m.content for m in store.get(source.id).messages] == ["hi"]
+    assert [m.content for m in store.get(copy.id).messages] == ["hi", "only in the copy"]
+    assert store.get(source.id).title == "New chat"
+
+
+def test_duplicate_of_a_missing_session(store: SessionStore) -> None:
+    with pytest.raises(SessionNotFound):
+        store.duplicate("0" * 32)
+
+
+def test_duplicate_title_can_be_given(store: SessionStore) -> None:
+    source = store.create()
+    assert store.duplicate(source.id, title="Custom copy").title == "Custom copy"
+
+
+@pytest.mark.parametrize("bad_id", ["../config", "..", "a/b", "", "ABCDEF" * 6, "x" * 32])
+def test_ids_that_cannot_name_a_file_are_rejected(store: SessionStore, bad_id: str) -> None:
+    with pytest.raises(InvalidSessionId):
+        store.get(bad_id)
+
+
+def test_missing_session(store: SessionStore) -> None:
+    with pytest.raises(SessionNotFound):
+        store.get("0" * 32)
+
+
+def test_corrupt_file_is_reported_and_skipped_in_the_list(store: SessionStore) -> None:
+    good = store.create()
+    (store.directory / f"{'1' * 32}.json").write_text("{not json", encoding="utf-8")
+    (store.directory / f"{'2' * 32}.json").write_text('{"id": "wrong shape"}', encoding="utf-8")
+
+    summaries, warnings = store.list()
+    assert [s.id for s in summaries] == [good.id]
+    assert len(warnings) == 2
+    with pytest.raises(CorruptSession):
+        store.get("1" * 32)
+
+
+def test_list_is_newest_first(store: SessionStore, monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = iter(["2026-12-10T10:00:00+08:00", "2026-12-10T10:00:01+08:00", "2026-12-10T10:00:02+08:00"])
+    monkeypatch.setattr("chatclient.store.now_iso", lambda: next(clock))
+    older = store.create()
+    newer = store.create()
+    store.update(older.id, model="touched")  # a real change moves it to the top
+
+    summaries, warnings = store.list()
+    assert [s.id for s in summaries] == [older.id, newer.id]
+    assert warnings == []
+    assert summaries[0].message_count == 0
+
+
+def test_list_on_a_missing_directory(store: SessionStore) -> None:
+    assert store.list() == ([], [])
+
+
+def test_no_temporary_files_are_left_behind(store: SessionStore) -> None:
+    session = store.create()
+    store.append_message(session.id, Message(role="user", content="hi", created_at=now_iso()))
+    assert [p.name for p in store.directory.iterdir()] == [f"{session.id}.json"]
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("  Explain SSE  ", "Explain SSE"),
+        ("line one\nline two", "line one line two"),
+        ("", DEFAULT_TITLE),
+        ("   \n  ", DEFAULT_TITLE),
+        ("x" * 40, "x" * 40),
+        ("y" * 60, "y" * 39 + "…"),
+    ],
+)
+def test_make_title(content: str, expected: str) -> None:
+    assert make_title(content) == expected

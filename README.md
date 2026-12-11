@@ -1,0 +1,163 @@
+# chatclient
+
+A local BYOK (bring your own key) chat client for OpenAI-compatible LLM providers.
+A small Python service serves the web UI, talks to the provider and stores every
+session as one JSON file.
+
+## Requirements
+
+- [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 or newer and the dependencies for you)
+
+## Run
+
+```powershell
+uv run chatclient
+```
+
+Then open <http://127.0.0.1:8001>.
+
+Options:
+
+```powershell
+uv run chatclient --port 9000 --data-dir D:\some\folder
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--host` | `127.0.0.1` | Bind address. Keep the default: the service has no login. |
+| `--port` | `8001` | Port to listen on. |
+| `--data-dir` | `./data`, or `$CHATCLIENT_DATA_DIR` | Where config and sessions are stored. |
+
+If `uv run` fails with "Access denied" or "Permission denied" for its cache folder (some locked-down environments), point the cache into the project:
+
+```powershell
+$env:UV_CACHE_DIR = "$PWD\.uv\cache"
+$env:UV_PYTHON_INSTALL_DIR = "$PWD\.uv\python"
+uv run chatclient
+```
+
+## First run
+
+Open **Settings**, add a profile and save it:
+
+| Field | Example |
+|---|---|
+| Name | `DeepSeek` |
+| Base URL | `https://api.deepseek.com/v1` |
+| API key | `sk-...` |
+| Default model | `deepseek-chat` |
+
+The base URL must include `/v1` when the provider requires it. Local providers
+such as Ollama (`http://localhost:11434/v1`) work without an API key.
+
+For an [OpenCode Go](https://opencode.ai/docs/console/go/) profile, tick **Send
+`x-opencode-session`**. That service rejects chat requests without a stable
+session id per conversation; with the box ticked, every chat request carries
+`x-opencode-session: <session id>`. The box is ticked automatically when the
+base URL contains `opencode.ai`, and nothing extra is sent to other providers.
+
+To pick a model from what the provider offers, use **Fetch** in *Session
+settings*. It loads the provider's model list into a dropdown under the model
+field; click or arrow-key to choose, or keep typing a name of your own.
+
+**Thinking level** in *Session settings* is sent as `reasoning_effort`: **None**,
+**Minimal**, **Low**, **Medium**, **High**, **Xhigh** or **Max**, for providers
+and models that support it — OpenAI's o-series and GPT-5, and gateways that pass
+it through. It defaults to **Default**, which sends nothing and lets the provider
+decide.
+
+**Fetch** under Model reads each model's `capabilities.reasoning.effort` from the
+provider's model list and then offers only the levels that model reports (all of
+them when the provider says nothing). A level already saved on the chat stays
+selectable even if the model does not list it.
+
+To rename a chat, click the **✎** button on its row in the sidebar (or
+double-click the title of the open chat). Enter saves, Escape cancels. A rename
+does not change the chat's update time, so the list does not reorder.
+
+The **⧉** button on a row duplicates the chat: a copy with the same settings,
+messages, title and timestamps is created and opened, and the original is left
+as it was. Only the id differs, so the two rows look alike in the list.
+
+**New chat** starts from the chat you are looking at: the same provider, model,
+system prompt, temperature and thinking level, with an empty conversation. With
+no chat open it uses the active profile and its default model.
+
+## Where the data lives
+
+```
+data/
+  config.json            provider profiles and API keys
+  models/<profile>.json  the last model list each provider reported
+  sessions/<id>.json     one file per session
+```
+
+All are plain, indented JSON, safe to read, back up or edit by hand.
+
+The model list of each profile is saved the first time it is fetched and reused
+after that: opening a chat fills the model picker and the thinking levels
+without asking the provider. **Fetch** refreshes the saved list; if the provider
+cannot be reached, the saved list is used and the error is shown.
+
+A session file looks like this:
+
+```json
+{
+  "id": "6f1c2b7e0d9a4c3f8b5a1e2d3c4b5a6f",
+  "title": "Explain SSE",
+  "created_at": "2026-12-10T14:20:00+08:00",
+  "updated_at": "2026-12-10T14:23:11+08:00",
+  "profile_id": "deepseek",
+  "model": "deepseek-chat",
+  "system_prompt": "",
+  "temperature": null,
+  "reasoning_effort": null,
+  "messages": [
+    {"role": "user", "content": "Explain SSE", "created_at": "2026-12-10T14:20:00+08:00", "model": null},
+    {"role": "assistant", "content": "Server-Sent Events ...", "created_at": "2026-12-10T14:23:11+08:00", "model": "deepseek-chat", "reasoning": "First the browser opens a connection ..."}
+  ]
+}
+```
+
+- `model` at the top is the model used for the **next** reply.
+- `model` on an assistant message records which model produced **that** reply.
+- `reasoning` on an assistant message is the thinking text the provider streamed
+  with that reply (DeepSeek's `reasoning_content`, or `reasoning` on some
+  gateways), or `null` when there was none. The UI shows it in a collapsible
+  block above the answer.
+- `profile_id` points at a profile in `config.json`, so the API key is stored once
+  and never inside a session file.
+- `temperature` is `null` for **auto**: no `temperature` is sent, so the provider
+  uses its own default. A number from 0 to 2 sends that value. New chats start
+  on auto; untick **Auto** in *Session settings* to choose a number.
+- `reasoning_effort` is `null` by default (nothing sent), or one of `"none"`,
+  `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`, sent as
+  `reasoning_effort` with each chat request. Sessions saved by an older version
+  with `"off"` are read as `"none"`.
+
+A reply keeps arriving while you look at another chat: the sidebar marks it
+**generating**, and opening it again shows the answer, complete or still
+growing. Press **Stop** in that chat to end it early and keep what arrived.
+
+While a reply streams, the list follows the bottom only if you are already
+there. Scroll up and it stays where you put it; scroll back down and it follows
+again.
+
+Switching chats never interrupts a reply: it keeps arriving in the background.
+If a provider ends a stream early, the partial reply is kept and an error banner
+says so, rather than presenting the fragment as a finished answer.
+
+## Security notes
+
+- The API key is stored in plain text in `data/config.json` and is never sent to
+  the browser; the API reports only whether a key is set.
+- The service binds `127.0.0.1` and has no authentication. Do not expose it to a
+  network.
+
+## Development
+
+```powershell
+uv run pytest
+```
+
+The design is in [docs/plans/2026-12-10-byok-chat-client-design.md](docs/plans/2026-12-10-byok-chat-client-design.md).

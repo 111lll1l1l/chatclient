@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat</title>
+  <link rel="stylesheet" href="/static/vendor/github.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="sidebar-head">
+        <h1>Chats</h1>
+        <button id="new-chat" type="button" class="primary">New chat</button>
+      </div>
+      <p id="warnings" class="hint warn" hidden></p>
+      <ul id="session-list"></ul>
+      <div class="sidebar-foot">
+        <button id="open-settings" type="button">Settings</button>
+      </div>
+    </aside>
+
+    <main id="chat">
+      <header id="chat-header">
+        <h2 id="chat-title" title="Double-click to rename"></h2>
+        <button id="toggle-panel" type="button" aria-expanded="true" aria-controls="panel">Session settings</button>
+      </header>
+
+      <div id="messages" aria-live="polite"></div>
+
+      <div id="error-banner" role="alert" hidden>
+        <span id="error-text"></span>
+        <button id="retry" type="button" hidden>Retry</button>
+        <button id="dismiss-error" type="button" aria-label="Dismiss">×</button>
+      </div>
+
+      <form id="composer">
+        <textarea id="input" rows="1" placeholder="Send a message…  (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button id="send" type="submit" class="primary">Send</button>
+        <button id="stop" type="button" hidden>Stop</button>
+      </form>
+    </main>
+
+    <aside id="panel">
+      <h3>Session settings</h3>
+
+      <label for="session-profile">Profile</label>
+      <select id="session-profile"></select>
+
+      <label for="session-model">Model</label>
+      <div class="row">
+        <div class="combo">
+          <input id="session-model" type="text" autocomplete="off" spellcheck="false"
+                 role="combobox" aria-expanded="false" aria-controls="model-menu" aria-autocomplete="list">
+          <ul id="model-menu" class="combo-menu" role="listbox" aria-label="Models" hidden></ul>
+        </div>
+        <button id="fetch-models" type="button" title="Load the model list from the provider">Fetch</button>
+      </div>
+      <p id="models-status" class="hint"></p>
+
+      <label for="session-system">System prompt</label>
+      <textarea id="session-system" rows="8" placeholder="Optional instructions sent before the conversation"></textarea>
+
+      <label for="session-temperature">Temperature <output id="temperature-value">auto</output></label>
+      <label class="checkbox" for="session-temperature-auto">
+        <input id="session-temperature-auto" type="checkbox" checked>
+        <span>Auto — use the provider's default</span>
+      </label>
+      <input id="session-temperature" type="range" min="0" max="2" step="0.1" value="0.7" disabled>
+
+      <label for="session-thinking">Thinking level</label>
+      <select id="session-thinking">
+        <option value="">Default</option>
+        <option value="none">None</option>
+        <option value="minimal">Minimal</option>
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+        <option value="xhigh">Xhigh</option>
+        <option value="max">Max</option>
+      </select>
+      <p id="thinking-hint" class="hint">Sent as <code>reasoning_effort</code>. Fetch under Model to limit this list to the levels the model reports.</p>
+    </aside>
+  </div>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-head">
+      <h2 id="settings-title">Provider profiles</h2>
+      <button id="close-settings" type="button" aria-label="Close">×</button>
+    </div>
+    <p id="settings-hint" class="hint"></p>
+    <ul id="profile-list"></ul>
+
+    <form id="profile-form" autocomplete="off">
+      <h3 id="profile-form-title">Add a profile</h3>
+      <label for="profile-name">Name</label>
+      <input id="profile-name" required maxlength="80" placeholder="DeepSeek">
+      <label for="profile-base-url">Base URL</label>
+      <input id="profile-base-url" required placeholder="https://api.deepseek.com/v1">
+      <label for="profile-api-key">API key</label>
+      <input id="profile-api-key" type="password" placeholder="sk-…">
+      <label for="profile-default-model">Default model</label>
+      <input id="profile-default-model" placeholder="deepseek-chat">
+      <label class="checkbox" for="profile-opencode-session">
+        <input id="profile-opencode-session" type="checkbox">
+        <span>Send <code>x-opencode-session</code> with each chat's session id (OpenCode Go)</span>
+      </label>
+      <p id="settings-error" class="error" hidden></p>
+      <div class="dialog-actions">
+        <button id="profile-cancel" type="button" hidden>Cancel edit</button>
+        <button type="submit" class="primary">Save profile</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/static/vendor/marked.min.js"></script>
+  <script src="/static/vendor/purify.min.js"></script>
+  <script src="/static/vendor/highlight.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# uv
+.venv/
+.uv/
+
+# local data: API keys and chat sessions
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/

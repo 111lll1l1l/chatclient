@@ -1,0 +1,1325 @@
+'use strict';
+
+/* ---------------------------------------------------------------------------
+ * State
+ * ------------------------------------------------------------------------ */
+
+const state = {
+  profiles: [],
+  activeProfileId: null,
+  sessions: [],          // summaries from the server
+  warnings: [],
+  current: null,         // the open session, as the server has it
+  editingProfileId: null, // profile being edited in Settings, or null
+  profileSessionTouched: false, // the user set the session-header box themselves
+  models: [],            // model ids fetched for the open session's profile
+  modelEfforts: new Map(), // model id -> thinking levels it reports, when known
+  modelLists: new Map(),   // profile id -> the list the server has saved
+  modelRequests: new Set(), // profile ids being loaded right now
+  modelsWantedProfileId: null, // the profile the panel is showing
+  modelsProfileId: null  // which profile those ids belong to
+};
+
+// Replies still arriving, keyed by session id. They keep running while you
+// look at another chat.
+const runs = new Map();
+// Errors to show the next time a chat is opened, so a failure in a background
+// reply is not lost.
+const runErrors = new Map();
+// Whether the message list should follow the bottom as text arrives.
+let stickToBottom = true;
+
+const pending = {};      // session fields changed in the panel, not saved yet
+let saveTimer = null;
+let saveChain = Promise.resolve();
+let modelMenuIndex = -1; // highlighted row in the model menu
+
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const activeProfile = () => state.profiles.find((p) => p.id === state.activeProfileId) || null;
+const profileById = (id) => state.profiles.find((p) => p.id === id) || null;
+const sessionProfile = (session) => (session && profileById(session.profile_id)) || activeProfile();
+const isOpenCodeUrl = (url) => /opencode\.ai/i.test(url);
+
+/* ---------------------------------------------------------------------------
+ * API
+ * ------------------------------------------------------------------------ */
+
+async function api(path, { method = 'GET', body } = {}) {
+  const init = { method, headers: {} };
+  if (body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, init);
+  if (response.status === 204) return null;
+  let data = null;
+  try { data = await response.json(); } catch { /* not JSON */ }
+  if (!response.ok) throw new Error(errorText(data, response.status));
+  return data;
+}
+
+function errorText(data, status) {
+  const detail = data && data.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) return detail.map((item) => item.msg || JSON.stringify(item)).join('; ');
+  return `Request failed (HTTP ${status}).`;
+}
+
+async function loadProfiles() {
+  const data = await api('/api/profiles');
+  state.profiles = data.profiles;
+  state.activeProfileId = data.active_profile_id;
+}
+
+async function loadSessions() {
+  const data = await api('/api/sessions');
+  state.sessions = data.sessions;
+  state.warnings = data.warnings;
+}
+
+/* ---------------------------------------------------------------------------
+ * Sessions
+ * ------------------------------------------------------------------------ */
+
+async function openSession(id) {
+  try {
+    state.current = await api(`/api/sessions/${id}`);
+    clearPending();
+    hideError();
+    showPendingError(id);
+  } catch (err) {
+    showError(err.message);
+  }
+  stickToBottom = true;
+  renderAll();
+  scrollToBottom(true);
+}
+
+async function newChat() {
+  // A new chat starts from the one on screen: same provider, model, system
+  // prompt, temperature and thinking level, but with no messages.
+  const source = state.current;
+  const profile = source ? sessionProfile(source) : activeProfile();
+  if (!profile) {
+    openSettings('Add a provider profile to start chatting.');
+    return;
+  }
+  const body = source
+    ? {
+      profile_id: profile.id,
+      model: source.model || profile.default_model,
+      system_prompt: source.system_prompt || '',
+      temperature: source.temperature ?? null,
+      reasoning_effort: source.reasoning_effort ?? null
+    }
+    : { profile_id: profile.id, model: profile.default_model };
+  try {
+    state.current = await api('/api/sessions', { method: 'POST', body });
+    clearPending();
+    hideError();
+    await loadSessions();
+  } catch (err) {
+    showError(err.message);
+  }
+  stickToBottom = true;
+  renderAll();
+  scrollToBottom(true);
+  $('input').focus();
+}
+
+async function deleteSession(id) {
+  const session = state.sessions.find((s) => s.id === id);
+  if (!window.confirm(`Delete "${session ? session.title : 'this chat'}"? This cannot be undone.`)) return;
+  // Stop a reply for this chat first: its text has nowhere to go once the file
+  // is gone.
+  const run = runs.get(id);
+  if (run) {
+    run.stopped = true;  // deliberate, not a broken connection
+    run.controller.abort();
+    try { await run.promise; } catch { /* reported by the run itself */ }
+  }
+  runErrors.delete(id);
+  try {
+    await api(`/api/sessions/${id}`, { method: 'DELETE' });
+    if (state.current && state.current.id === id) {
+      state.current = null;
+      clearPending();
+      hideError();
+    }
+    await loadSessions();
+  } catch (err) {
+    showError(err.message);
+  }
+  renderAll();
+}
+
+/* Copy a chat and open the copy: same settings and messages, new id. */
+
+async function duplicateSession(id) {
+  try {
+    const copy = await api(`/api/sessions/${id}/duplicate`, { method: 'POST' });
+    state.current = copy;
+    clearPending();
+    hideError();
+    await loadSessions();
+    stickToBottom = true;
+    renderAll();
+    scrollToBottom(true);
+    $('input').focus();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+function startRename() {
+  const title = $('chat-title');
+  if (!state.current || title.tagName === 'INPUT') return;
+  const input = document.createElement('input');
+  input.className = 'title-input';
+  input.maxLength = 200;
+  input.value = state.current.title;
+  title.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+  const finish = async (save) => {
+    if (finished) return;
+    finished = true;
+    const value = input.value.trim();
+    input.replaceWith(title);
+    if (save && value && value !== state.current.title) {
+      try {
+        state.current = await api(`/api/sessions/${state.current.id}`, { method: 'PATCH', body: { title: value } });
+        await loadSessions();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+    renderAll();
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') finish(true);
+    if (event.key === 'Escape') finish(false);
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+/* Renaming from the sidebar: edit the title in place, whichever chat it is.
+ * The field replaces the row's open button rather than sitting inside it, so
+ * clicking into it cannot open the chat. */
+
+async function renameSession(sessionId, openButton) {
+  const summary = state.sessions.find((session) => session.id === sessionId);
+  if (!summary || $('session-list').querySelector('.session-rename-input')) return;
+  const input = document.createElement('input');
+  input.className = 'session-rename-input';
+  input.maxLength = 200;
+  input.value = summary.title;
+  input.setAttribute('aria-label', `Rename ${summary.title}`);
+  openButton.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+  const finish = async (save) => {
+    if (finished) return;
+    finished = true;
+    const value = input.value.trim();
+    if (input.isConnected) input.replaceWith(openButton);
+    if (save && value && value !== summary.title) {
+      try {
+        const updated = await api(`/api/sessions/${sessionId}`, { method: 'PATCH', body: { title: value } });
+        if (state.current && state.current.id === sessionId) state.current = updated;
+        await loadSessions();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+    renderAll();
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') finish(true);
+    if (event.key === 'Escape') finish(false);
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+/* ---------------------------------------------------------------------------
+ * Session panel: edits are saved as they are made
+ * ------------------------------------------------------------------------ */
+
+function queuePatch(field, value, debounce = 0) {
+  pending[field] = value;
+  clearTimeout(saveTimer);
+  if (debounce > 0) saveTimer = setTimeout(flushPanel, debounce);
+  else flushPanel();
+}
+
+function clearPending() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  for (const key of Object.keys(pending)) delete pending[key];
+}
+
+function flushPanel() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const fields = { ...pending };
+  for (const key of Object.keys(fields)) delete pending[key];
+  if (!state.current || Object.keys(fields).length === 0) return saveChain;
+  const id = state.current.id;
+  // PATCHes run one after another so they reach the server in order.
+  saveChain = saveChain.then(async () => {
+    if (!state.current || state.current.id !== id) return;
+    try {
+      state.current = await api(`/api/sessions/${id}`, { method: 'PATCH', body: fields });
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+  return saveChain;
+}
+
+function onProfileChange() {
+  const id = $('session-profile').value || null;
+  const profile = id ? profileById(id) : activeProfile();
+  // The PATCH below is asynchronous; update the session now so the model list
+  // loaded for the new profile is not the previous profile's list.
+  if (state.current) state.current.profile_id = id;
+  if (profile) $('session-model').value = profile.default_model;
+  clearModels();
+  $('models-status').textContent = '';
+  ensureModels(id || (profile ? profile.id : null));
+  queuePatch('profile_id', id);
+  queuePatch('model', $('session-model').value.trim());
+}
+
+/* The model field is a combobox: a text field for free entry plus a list of
+ * the models the provider reports. Fetch fills the list and opens it. */
+
+function modelMenu() {
+  return $('model-menu');
+}
+
+function modelOptions() {
+  return [...modelMenu().querySelectorAll('.combo-option')];
+}
+
+function isModelMenuOpen() {
+  return !modelMenu().hidden;
+}
+
+function clearModels() {
+  state.models = [];
+  state.modelEfforts = new Map();
+  state.modelsProfileId = null;
+  closeModelMenu();
+  renderThinkingOptions();
+}
+
+/* Model lists are saved by the server, so opening a chat reuses the last list
+ * instead of asking the provider every time. Fetch refreshes it. */
+
+function formatWhen(iso) {
+  const when = new Date(iso);
+  return Number.isNaN(when.getTime()) ? 'earlier' : when.toLocaleString();
+}
+
+function applyModelList(profileId, entry) {
+  state.models = entry.models.map((model) => model.id);
+  state.modelEfforts = new Map(entry.models.map((model) => [model.id, model.reasoning_efforts ?? null]));
+  state.modelsProfileId = profileId;
+  renderThinkingOptions();
+}
+
+function rememberModelList(profileId, data) {
+  const entry = {
+    models: data.models,
+    fetchedAt: data.fetched_at,
+    warning: data.warning || null
+  };
+  state.modelLists.set(profileId, entry);
+  return entry;
+}
+
+function ensureModels(profileId = null) {
+  const profile = profileId ? profileById(profileId) : sessionProfile(state.current);
+  // Remember which profile the panel is waiting for: a slow answer for a
+  // profile the user has left must not be applied on top of another one.
+  state.modelsWantedProfileId = profile ? profile.id : null;
+  if (!profile) return;
+  if (state.modelsProfileId === profile.id) return;
+  const known = state.modelLists.get(profile.id);
+  if (known) {
+    applyModelList(profile.id, known);
+    return;
+  }
+  if (state.modelRequests.has(profile.id)) return;
+  state.modelRequests.add(profile.id);
+  api(`/api/profiles/${profile.id}/models`)
+    .then((data) => {
+      const entry = rememberModelList(profile.id, data);
+      if (state.modelsWantedProfileId !== profile.id) return;
+      applyModelList(profile.id, entry);
+      if (data.cached && !$('models-status').textContent) {
+        $('models-status').textContent = `Saved list from ${formatWhen(data.fetched_at)} — Fetch to refresh.`;
+      }
+    })
+    .catch(() => { /* offline with no saved list: Fetch will explain */ })
+    .finally(() => state.modelRequests.delete(profile.id));
+}
+
+function openModelMenu(filter = '') {
+  const menu = modelMenu();
+  const query = filter.trim().toLowerCase();
+  const matches = state.models.filter((id) => !query || id.toLowerCase().includes(query));
+  menu.textContent = '';
+  modelMenuIndex = -1;
+  if (!matches.length) {
+    closeModelMenu();
+    return;
+  }
+  const current = $('session-model').value.trim();
+  matches.forEach((id, index) => {
+    const option = document.createElement('li');
+    option.className = 'combo-option';
+    option.id = `model-option-${index}`;
+    option.setAttribute('role', 'option');
+    option.dataset.value = id;
+    option.classList.toggle('selected', id === current);
+    option.textContent = id;
+    // mousedown, not click: preventDefault keeps focus in the field, so the
+    // blur handler cannot close the menu before the choice lands.
+    option.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      chooseModel(id);
+    });
+    menu.appendChild(option);
+  });
+  menu.hidden = false;
+  $('session-model').setAttribute('aria-expanded', 'true');
+  const selected = matches.indexOf(current);
+  if (selected >= 0) setModelHighlight(selected);
+}
+
+function closeModelMenu() {
+  const menu = modelMenu();
+  if (menu.hidden) return;
+  menu.hidden = true;
+  menu.textContent = '';
+  modelMenuIndex = -1;
+  $('session-model').setAttribute('aria-expanded', 'false');
+  $('session-model').removeAttribute('aria-activedescendant');
+}
+
+function setModelHighlight(index) {
+  const items = modelOptions();
+  modelMenuIndex = index;
+  const input = $('session-model');
+  items.forEach((item, position) => {
+    const active = position === index;
+    item.classList.toggle('active', active);
+    item.setAttribute('aria-selected', String(active));
+  });
+  if (index >= 0 && items[index]) {
+    input.setAttribute('aria-activedescendant', items[index].id);
+    items[index].scrollIntoView?.({ block: 'nearest' });
+  } else {
+    input.removeAttribute('aria-activedescendant');
+  }
+}
+
+function chooseModel(id) {
+  $('session-model').value = id;
+  closeModelMenu();
+  queuePatch('model', id);
+  renderThinkingOptions();
+}
+
+function commitModelField() {
+  // Free text is saved when the field loses focus; a choice from the list is
+  // already saved, so the value then matches and nothing is sent.
+  const value = $('session-model').value.trim();
+  renderThinkingOptions();
+  if (!state.current || value === state.current.model) return;
+  queuePatch('model', value);
+}
+
+/* Thinking levels. The provider's model list may say which levels a model
+ * supports (capabilities.reasoning.effort); Fetch records that, and the list
+ * then offers only those. Unknown means all seven. */
+
+const THINKING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const THINKING_LABELS = {
+  none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium',
+  high: 'High', xhigh: 'Xhigh', max: 'Max'
+};
+
+function modelReasoningEfforts() {
+  return state.modelEfforts.get($('session-model').value.trim()) ?? null;
+}
+
+function addOption(select, label, value) {
+  const option = document.createElement('option');
+  option.value = value;
+  option.textContent = label;
+  select.appendChild(option);
+}
+
+function renderThinkingOptions() {
+  const select = $('session-thinking');
+  const supported = modelReasoningEfforts();
+  const value = select.value;
+  let levels;
+  if (supported === null) {
+    levels = [...THINKING_LEVELS];
+  } else if (supported.length === 0) {
+    // The model reports no levels: keep only what is already saved.
+    levels = value ? [value] : [];
+  } else {
+    levels = THINKING_LEVELS.filter((level) => supported.includes(level));
+  }
+  // Never hide the saved value, even if the model no longer lists it.
+  if (value && !levels.includes(value)) levels.push(value);
+
+  select.textContent = '';
+  addOption(select, 'Default', '');
+  for (const level of levels) addOption(select, THINKING_LABELS[level] || level, level);
+  select.value = value;
+}
+
+async function fetchModels() {
+  const status = $('models-status');
+  const profile = sessionProfile(state.current);
+  if (!profile) {
+    status.textContent = 'Add a provider profile in Settings first.';
+    return;
+  }
+  status.textContent = 'Loading…';
+  try {
+    // Ask the provider again; the server keeps the answer for next time.
+    const data = await api(`/api/profiles/${profile.id}/models?refresh=1`);
+    const entry = rememberModelList(profile.id, data);
+    applyModelList(profile.id, entry);
+    if (!state.models.length) {
+      closeModelMenu();
+      status.textContent = 'The provider returned no models.';
+      return;
+    }
+    if (data.warning) {
+      // The provider could not be reached: the saved list is still usable.
+      status.textContent = `${data.warning} Using the saved list from ${formatWhen(data.fetched_at)}.`;
+    } else {
+      const withLevels = data.models.filter((model) => model.reasoning_efforts?.length).length;
+      status.textContent = withLevels
+        ? `${state.models.length} models available; thinking levels follow the chosen model.`
+        : `${state.models.length} models available — pick one below.`;
+    }
+    $('session-model').focus();
+    openModelMenu();
+  } catch (err) {
+    closeModelMenu();
+    status.textContent = err.message;
+  }
+}
+
+function onModelFieldFocus() {
+  if (state.models.length) openModelMenu();
+}
+
+function onModelFieldClick() {
+  // Focus alone is not enough: after a choice the field keeps focus, so a
+  // second click would not fire another focus event.
+  if (state.models.length && !isModelMenuOpen()) openModelMenu();
+}
+
+function onModelFieldInput() {
+  if (!state.models.length) return;
+  openModelMenu($('session-model').value);
+}
+
+function onModelFieldKeydown(event) {
+  if (event.key === 'Escape') {
+    closeModelMenu();
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (!state.models.length) return;
+    event.preventDefault();
+    if (!isModelMenuOpen()) {
+      openModelMenu();
+      return;
+    }
+    const items = modelOptions();
+    if (!items.length) return;
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    const next =
+      modelMenuIndex < 0
+        ? step > 0
+          ? 0
+          : items.length - 1
+        : (modelMenuIndex + step + items.length) % items.length;
+    setModelHighlight(next);
+    return;
+  }
+  if (event.key === 'Enter') {
+    const items = modelOptions();
+    if (isModelMenuOpen() && modelMenuIndex >= 0 && items[modelMenuIndex]) {
+      event.preventDefault();
+      chooseModel(items[modelMenuIndex].dataset.value);
+      return;
+    }
+    closeModelMenu();
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Chat
+ * ------------------------------------------------------------------------ */
+
+async function send({ retry = false } = {}) {
+  const session = state.current;
+  if (!session || runs.has(session.id)) return;
+  const input = $('input');
+  const content = input.value;
+  if (!retry && !content.trim()) return;
+
+  await flushPanel();
+  if (!state.current || state.current.id !== session.id || runs.has(session.id)) return;
+  hideError();
+  runErrors.delete(session.id);
+
+  if (!retry) {
+    input.value = '';
+    autoGrow(input);
+    session.messages.push({ role: 'user', content, created_at: new Date().toISOString(), model: null });
+  }
+
+  const run = {
+    sessionId: session.id,
+    controller: new AbortController(),
+    text: '',
+    reasoning: '',
+    error: null,
+    aborted: false,
+    stopped: false,     // the reader pressed Stop (or deleted the chat)
+    done: false,        // the server reported a completed reply
+    retry,
+    content,
+    bubble: null,       // the live bubble, while this chat is on screen
+    renderQueued: false,
+    promise: null
+  };
+  runs.set(session.id, run);
+  // Sending a message means the reader wants to see the reply.
+  stickToBottom = true;
+  renderMessages();
+  updateComposer();
+  renderSessions();
+
+  run.promise = pumpRun(run);
+}
+
+/* Reads one reply to the end, whatever chat is on screen meanwhile. */
+
+async function pumpRun(run) {
+  const { sessionId } = run;
+  try {
+    try {
+      const response = await fetch(`/api/sessions/${sessionId}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(run.retry ? { retry: true } : { content: run.content }),
+        signal: run.controller.signal
+      });
+      if (!response.ok) {
+        let data = null;
+        try { data = await response.json(); } catch { /* not JSON */ }
+        throw new Error(errorText(data, response.status));
+      }
+      await readEvents(response.body, (name, data) => {
+        if (name === 'token') run.text += data.text;
+        else if (name === 'reasoning') run.reasoning += data.text;
+        else if (name === 'done') run.done = true;
+        else if (name === 'error') run.error = data.message || 'The reply failed.';
+        else return;
+        scheduleLiveRun(run);
+      });
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        // An abort is either the reader pressing Stop or the connection dying
+        // under us; only the first is expected.
+        if (run.stopped) run.aborted = true;
+        else run.error = 'The connection to the server closed unexpectedly.';
+      } else if (!run.error) {
+        run.error = err.message;
+      }
+    }
+  } finally {
+    await finishRun(run);
+  }
+}
+
+async function finishRun(run) {
+  const { sessionId } = run;
+  runs.delete(sessionId);
+
+  // The server is the source of truth: it saves the reply (complete or the
+  // part that arrived) when the stream ends.
+  let saved = null;
+  try { saved = await api(`/api/sessions/${sessionId}`); } catch { /* deleted meanwhile */ }
+  if (run.aborted && saved) {
+    // After Stop the server saves as the connection closes; give it a moment.
+    for (let i = 0; i < 20; i++) {
+      const last = saved.messages[saved.messages.length - 1];
+      if (last && last.role === 'assistant') break;
+      await sleep(150);
+      try { saved = await api(`/api/sessions/${sessionId}`); } catch { break; }
+    }
+  }
+
+  const open = Boolean(state.current && state.current.id === sessionId);
+  if (open && saved) state.current = saved;
+  const last = saved && saved.messages.length ? saved.messages[saved.messages.length - 1] : null;
+
+  // Give the text back only when the server never received the question. The
+  // last message is the answer after a successful reply, so look for the last
+  // user message instead.
+  const lastUser = saved ? [...saved.messages].reverse().find((m) => m.role === 'user') : null;
+  if (open && !run.retry && (!lastUser || lastUser.content !== run.content)) {
+    if (!$('input').value) {
+      $('input').value = run.content;
+      autoGrow($('input'));
+    }
+  }
+  let error = run.error;
+  if (run.aborted && !error && (!last || last.role !== 'assistant')) {
+    error = 'Stopped before the provider sent anything.';
+  }
+  if (!error && !run.stopped && !run.done) {
+    // The stream ended without the server saying the reply was complete.
+    error = 'The stream ended before the reply finished; the partial reply was kept.';
+  }
+  if (error) {
+    const retry = Boolean(last && last.role === 'user');
+    runErrors.set(sessionId, { message: error, retry });
+    if (open) showError(error, { retry });
+  }
+
+  try { await loadSessions(); } catch { /* the list is not critical here */ }
+  renderAll();
+}
+
+function showPendingError(sessionId) {
+  const pending = runErrors.get(sessionId);
+  if (!pending) return;
+  runErrors.delete(sessionId);
+  showError(pending.message, { retry: pending.retry });
+}
+
+function stopCurrentRun() {
+  const session = state.current;
+  const run = session ? runs.get(session.id) : null;
+  if (!run) return;
+  run.stopped = true;
+  run.controller.abort();
+}
+
+/* Live rendering of the reply that is still arriving. */
+
+function scheduleLiveRun(run) {
+  if (run.renderQueued) return;
+  run.renderQueued = true;
+  requestAnimationFrame(() => {
+    run.renderQueued = false;
+    if (!state.current || state.current.id !== run.sessionId) return;
+    if (!run.bubble) {
+      renderMessages();
+      return;
+    }
+    updateLiveBubble(run);
+    scrollToBottom();
+  });
+}
+async function readEvents(body, onEvent) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let index = buffer.indexOf('\n\n');
+    while (index !== -1) {
+      const event = parseEvent(buffer.slice(0, index));
+      buffer = buffer.slice(index + 2);
+      if (event) onEvent(event.name, event.data);
+      index = buffer.indexOf('\n\n');
+    }
+  }
+}
+
+function parseEvent(raw) {
+  let name = 'message';
+  let data = '';
+  for (const line of raw.split('\n')) {
+    if (line.startsWith('event:')) name = line.slice(6).trim();
+    else if (line.startsWith('data:')) data += line.slice(5).trim();
+  }
+  if (!data) return null;
+  try {
+    return { name, data: JSON.parse(data) };
+  } catch {
+    return { name, data: { text: data } };
+  }
+}
+
+function currentRun() {
+  return state.current ? runs.get(state.current.id) || null : null;
+}
+
+function updateComposer() {
+  const running = Boolean(currentRun());
+  $('send').hidden = running;
+  $('stop').hidden = !running;
+  document.body.classList.toggle('streaming', running);
+  renderPanel();
+}
+
+/* ---------------------------------------------------------------------------
+ * Rendering
+ * ------------------------------------------------------------------------ */
+
+function renderAll() {
+  renderSessions();
+  $('chat-title').textContent = state.current ? state.current.title : '';
+  renderMessages();
+  renderPanel();
+  updateComposer();
+}
+
+function renderSessions() {
+  const list = $('session-list');
+  list.textContent = '';
+  for (const session of state.sessions) {
+    const item = document.createElement('li');
+    item.className = 'session' + (state.current && state.current.id === session.id ? ' current' : '');
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'session-open';
+    const title = document.createElement('span');
+    title.className = 'session-title';
+    title.textContent = session.title;
+    const meta = document.createElement('span');
+    meta.className = 'session-meta';
+    const running = runs.has(session.id);
+    meta.textContent = running ? 'generating…' : relativeTime(session.updated_at);
+    item.classList.toggle('running', running);
+    open.append(title, meta);
+    open.addEventListener('click', () => openSession(session.id));
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'session-delete';
+    remove.textContent = '×';
+    remove.title = 'Delete chat';
+    remove.setAttribute('aria-label', `Delete ${session.title}`);
+    remove.addEventListener('click', () => deleteSession(session.id));
+
+    const rename = document.createElement('button');
+    rename.type = 'button';
+    rename.className = 'session-rename';
+    rename.textContent = '✎';
+    rename.title = 'Rename chat';
+    rename.setAttribute('aria-label', `Rename ${session.title}`);
+    rename.addEventListener('click', () => renameSession(session.id, open));
+
+    const duplicate = document.createElement('button');
+    duplicate.type = 'button';
+    duplicate.className = 'session-duplicate';
+    duplicate.textContent = '⧉';
+    duplicate.title = 'Duplicate chat';
+    duplicate.setAttribute('aria-label', `Duplicate ${session.title}`);
+    duplicate.addEventListener('click', () => duplicateSession(session.id));
+
+    item.append(open, duplicate, rename, remove);
+    list.appendChild(item);
+  }
+
+  const warnings = $('warnings');
+  warnings.hidden = state.warnings.length === 0;
+  warnings.textContent = state.warnings.length
+    ? `${state.warnings.length} session file(s) could not be read and are not listed.`
+    : '';
+}
+
+function renderMessages() {
+  const box = $('messages');
+  const previousTop = box.scrollTop;
+  const wasStuck = stickToBottom;
+  box.textContent = '';
+  const session = state.current;
+  if (!session) {
+    box.appendChild(emptyState('Select a chat on the left, or start a new one.'));
+    return;
+  }
+  for (const message of session.messages) box.appendChild(messageElement(message));
+
+  // A reply still arriving is shown live, from the run's own buffer.
+  const run = runs.get(session.id);
+  if (run) {
+    run.bubble = appendLiveBubble(run);
+    updateLiveBubble(run);
+  }
+
+  if (!box.childElementCount) box.appendChild(emptyState('Send a message to begin.'));
+  // Rebuilding resets the scroll position: keep the reader where they were
+  // unless they were following the bottom.
+  if (wasStuck) scrollToBottom(true);
+  else box.scrollTop = previousTop;
+}
+
+function reasoningElement(text, { open = false, streaming = false } = {}) {
+  const details = document.createElement('details');
+  details.className = 'reasoning';
+  details.open = open;
+  const summary = document.createElement('summary');
+  summary.textContent = streaming ? 'Reasoning…' : 'Reasoning';
+  const body = document.createElement('pre');
+  body.className = 'reasoning-text';
+  body.textContent = text || '';
+  details.append(summary, body);
+  details.hidden = !text;
+  return details;
+}
+
+function messageElement(message) {
+  const el = document.createElement('article');
+  el.className = `message ${message.role}`;
+  const head = document.createElement('div');
+  head.className = 'message-head';
+  head.textContent = message.role === 'user' ? 'You' : (message.model || 'Assistant');
+  el.append(head);
+  if (message.role === 'assistant' && message.reasoning) {
+    el.appendChild(reasoningElement(message.reasoning));
+  }
+  const body = document.createElement('div');
+  body.className = 'message-body';
+  if (message.role === 'assistant') renderMarkdown(body, message.content);
+  else body.textContent = message.content;
+  el.append(body);
+  return el;
+}
+
+function appendLiveBubble(run) {
+  const el = document.createElement('article');
+  el.className = 'message assistant';
+  const head = document.createElement('div');
+  head.className = 'message-head';
+  head.textContent = (state.current && state.current.model) || 'Assistant';
+  const reasoning = reasoningElement(run.reasoning, { open: true, streaming: true });
+  const body = document.createElement('div');
+  body.className = 'message-body';
+  el.append(head, reasoning, body);
+  $('messages').appendChild(el);
+  return { el, head, body, reasoning };
+}
+
+function updateLiveBubble(run) {
+  const bubble = run.bubble;
+  if (!bubble) return;
+  bubble.reasoning.hidden = !run.reasoning;
+  if (run.reasoning) {
+    bubble.reasoning.querySelector('.reasoning-text').textContent = run.reasoning;
+    // Keep the thinking visible while it is all there is; fold it once the
+    // answer itself starts.
+    if (run.text) bubble.reasoning.open = false;
+  }
+  renderMarkdown(bubble.body, run.text);
+}
+
+function renderMarkdown(el, text) {
+  el.innerHTML = DOMPurify.sanitize(marked.parse(text, { breaks: true, gfm: true }));
+  for (const code of el.querySelectorAll('pre code')) {
+    hljs.highlightElement(code);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'copy';
+    button.textContent = 'Copy';
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = 'Copied';
+      } catch {
+        button.textContent = 'Failed';
+      }
+      setTimeout(() => { button.textContent = 'Copy'; }, 1200);
+    });
+    code.parentElement.appendChild(button);
+  }
+}
+
+function renderPanel() {
+  const session = state.current;
+  const disabled = !session || Boolean(currentRun());
+  for (const el of document.querySelectorAll('#panel input, #panel select, #panel textarea, #panel button')) {
+    el.disabled = disabled;
+  }
+
+  // A different profile means a different model list; reuse the saved one.
+  const profile = sessionProfile(session);
+  const profileId = profile ? profile.id : null;
+  if (profileId !== state.modelsProfileId) {
+    clearModels();
+    $('models-status').textContent = '';
+    ensureModels();
+  }
+
+  // The profile list holds real profiles only; a session without one shows the
+  // active profile as its current value.
+  const select = $('session-profile');
+  select.textContent = '';
+  if (!state.profiles.length) {
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'No profile configured';
+    select.appendChild(none);
+  } else {
+    for (const profile of state.profiles) {
+      const option = document.createElement('option');
+      option.value = profile.id;
+      option.textContent = profile.name;
+      select.appendChild(option);
+    }
+    const chosen = session && profileById(session.profile_id)
+      ? session.profile_id
+      : (activeProfile() || state.profiles[0]).id;
+    select.value = chosen;
+  }
+
+  $('session-model').value = session ? session.model : '';
+  $('session-system').value = session ? session.system_prompt : '';
+  $('session-thinking').value = (session && session.reasoning_effort) || '';
+  renderThinkingOptions();
+  renderTemperature();
+}
+
+/* Temperature is either a number from the slider, or "auto": no temperature is
+ * sent at all, so the provider applies its own default. */
+
+const TEMPERATURE_FALLBACK = 0.7;
+
+function renderTemperature() {
+  const session = state.current;
+  const auto = !session || session.temperature === null || session.temperature === undefined;
+  const slider = $('session-temperature');
+  $('session-temperature-auto').checked = auto;
+  slider.disabled = auto || Boolean(currentRun());
+  if (!auto) slider.value = String(session.temperature);
+  else if (!slider.value) slider.value = String(TEMPERATURE_FALLBACK);
+  $('temperature-value').textContent = auto ? 'auto' : Number(slider.value).toFixed(1);
+}
+
+function onTemperatureAutoChange() {
+  const auto = $('session-temperature-auto').checked;
+  $('session-temperature').disabled = auto;
+  $('temperature-value').textContent = auto ? 'auto' : Number($('session-temperature').value).toFixed(1);
+  queuePatch('temperature', auto ? null : Number($('session-temperature').value));
+}
+
+function emptyState(text) {
+  const el = document.createElement('p');
+  el.className = 'empty';
+  el.textContent = text;
+  return el;
+}
+
+function scrollToBottom(force = false) {
+  if (!force && !stickToBottom) return;
+  const box = $('messages');
+  box.scrollTop = box.scrollHeight;
+}
+
+/* Follow the reply only while the reader is at the bottom. Scrolling up during
+ * a stream holds the view still; scrolling back down resumes following. */
+
+const NEAR_BOTTOM = 48;
+
+function isNearBottom(box) {
+  return box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_BOTTOM;
+}
+
+function updateStick() {
+  stickToBottom = isNearBottom($('messages'));
+}
+
+function autoGrow(el) {
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+}
+
+function relativeTime(iso) {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return '';
+  const seconds = Math.round((Date.now() - then) / 1000);
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  if (seconds < 86400 * 7) return `${Math.floor(seconds / 86400)} d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function showError(message, { retry = false } = {}) {
+  $('error-text').textContent = message;
+  $('retry').hidden = !retry;
+  $('error-banner').hidden = false;
+}
+
+function hideError() {
+  $('error-banner').hidden = true;
+}
+
+function setPanelClosed(closed) {
+  $('app').classList.toggle('panel-closed', closed);
+  $('toggle-panel').setAttribute('aria-expanded', String(!closed));
+}
+
+/* ---------------------------------------------------------------------------
+ * Settings: provider profiles
+ * ------------------------------------------------------------------------ */
+
+function openSettings(hint = '') {
+  $('settings-hint').textContent = hint;
+  $('settings-error').hidden = true;
+  resetProfileForm();
+  renderProfileList();
+  $('settings-dialog').showModal();
+}
+
+function showSettingsError(message) {
+  $('settings-error').textContent = message;
+  $('settings-error').hidden = false;
+}
+
+function renderProfileList() {
+  const list = $('profile-list');
+  list.textContent = '';
+  if (!state.profiles.length) {
+    const item = document.createElement('li');
+    item.className = 'hint';
+    item.textContent = 'No profiles yet. Add one below.';
+    list.appendChild(item);
+    return;
+  }
+  for (const profile of state.profiles) {
+    const isActive = profile.id === state.activeProfileId;
+    const item = document.createElement('li');
+
+    const info = document.createElement('div');
+    info.className = 'profile-info';
+    const name = document.createElement('strong');
+    name.textContent = isActive ? `${profile.name} (active)` : profile.name;
+    const meta = document.createElement('span');
+    meta.className = 'hint';
+    meta.textContent = [
+      profile.base_url,
+      profile.default_model || 'no default model',
+      profile.has_key ? 'key set' : 'no key',
+      sessionHeaderNote(profile)
+    ].filter(Boolean).join(' · ');
+    info.append(name, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'profile-actions';
+    actions.append(
+      makeButton('Use', () => activateProfile(profile.id), { disabled: isActive, title: 'Make this the active profile' }),
+      makeButton('Edit', () => editProfile(profile)),
+      makeButton('Delete', () => deleteProfile(profile))
+    );
+
+    item.append(info, actions);
+    list.appendChild(item);
+  }
+}
+
+function makeButton(label, onClick, { disabled = false, title = '' } = {}) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.disabled = disabled;
+  if (title) button.title = title;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function sessionHeaderNote(profile) {
+  if (profile.opencode_session) return 'session header on';
+  if (isOpenCodeUrl(profile.base_url)) return 'session header off (OpenCode Go needs it)';
+  return '';
+}
+
+function resetProfileForm() {
+  state.editingProfileId = null;
+  state.profileSessionTouched = false;
+  $('profile-form').reset();
+  $('profile-form-title').textContent = 'Add a profile';
+  $('profile-api-key').placeholder = 'sk-…';
+  $('profile-cancel').hidden = true;
+}
+
+function editProfile(profile) {
+  state.editingProfileId = profile.id;
+  // The stored setting is the user's choice: do not follow the base URL here.
+  state.profileSessionTouched = true;
+  $('profile-form-title').textContent = `Edit ${profile.name}`;
+  $('profile-name').value = profile.name;
+  $('profile-base-url').value = profile.base_url;
+  $('profile-api-key').value = '';
+  $('profile-api-key').placeholder = profile.has_key ? 'Leave blank to keep the current key' : 'No key set';
+  $('profile-default-model').value = profile.default_model;
+  $('profile-opencode-session').checked = Boolean(profile.opencode_session);
+  $('profile-cancel').hidden = false;
+  $('profile-name').focus();
+}
+
+async function saveProfile(event) {
+  event.preventDefault();
+  const body = {
+    name: $('profile-name').value.trim(),
+    base_url: $('profile-base-url').value.trim(),
+    default_model: $('profile-default-model').value.trim(),
+    opencode_session: $('profile-opencode-session').checked
+  };
+  const key = $('profile-api-key').value;
+  const editing = state.editingProfileId;
+  // When editing, an empty key field keeps the stored key.
+  if (!editing || key) body.api_key = key;
+  try {
+    if (editing) await api(`/api/profiles/${editing}`, { method: 'PUT', body });
+    else await api('/api/profiles', { method: 'POST', body });
+    await loadProfiles();
+    resetProfileForm();
+    renderProfileList();
+    renderPanel();
+    $('settings-error').hidden = true;
+  } catch (err) {
+    showSettingsError(err.message);
+    return;
+  }
+  if (!state.current && state.sessions.length === 0) {
+    $('settings-dialog').close();
+    await newChat();
+  }
+}
+
+async function activateProfile(id) {
+  try {
+    await api(`/api/profiles/${id}/activate`, { method: 'POST' });
+    await loadProfiles();
+    renderProfileList();
+    renderPanel();
+  } catch (err) {
+    showSettingsError(err.message);
+  }
+}
+
+async function deleteProfile(profile) {
+  if (!window.confirm(`Delete the profile "${profile.name}"? Sessions using it fall back to the active profile.`)) return;
+  try {
+    await api(`/api/profiles/${profile.id}`, { method: 'DELETE' });
+    state.modelLists.delete(profile.id);
+    await loadProfiles();
+    resetProfileForm();
+    renderProfileList();
+    renderPanel();
+  } catch (err) {
+    showSettingsError(err.message);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Start
+ * ------------------------------------------------------------------------ */
+
+function bindEvents() {
+  $('new-chat').addEventListener('click', newChat);
+  $('open-settings').addEventListener('click', () => openSettings());
+  $('close-settings').addEventListener('click', () => $('settings-dialog').close());
+  $('chat-title').addEventListener('dblclick', startRename);
+  $('toggle-panel').addEventListener('click', () => setPanelClosed(!$('app').classList.contains('panel-closed')));
+  $('dismiss-error').addEventListener('click', hideError);
+  $('retry').addEventListener('click', () => send({ retry: true }));
+  $('stop').addEventListener('click', stopCurrentRun);
+  // Scrolling up during a reply stops the list from following the bottom.
+  $('messages').addEventListener('scroll', updateStick, { passive: true });
+
+  $('composer').addEventListener('submit', (event) => {
+    event.preventDefault();
+    send();
+  });
+  $('input').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      send();
+    }
+  });
+  $('input').addEventListener('input', () => autoGrow($('input')));
+
+  $('session-profile').addEventListener('change', onProfileChange);
+  $('session-model').addEventListener('focus', onModelFieldFocus);
+  $('session-model').addEventListener('click', onModelFieldClick);
+  $('session-model').addEventListener('input', onModelFieldInput);
+  $('session-model').addEventListener('keydown', onModelFieldKeydown);
+  $('session-model').addEventListener('blur', () => {
+    closeModelMenu();
+    commitModelField();
+  });
+  $('session-model').addEventListener('change', commitModelField);
+  $('session-system').addEventListener('input', () => queuePatch('system_prompt', $('session-system').value, 500));
+  $('session-thinking').addEventListener('change', () => {
+    queuePatch('reasoning_effort', $('session-thinking').value || null);
+  });
+  $('session-temperature-auto').addEventListener('change', onTemperatureAutoChange);
+  $('session-temperature').addEventListener('input', () => {
+    $('temperature-value').textContent = Number($('session-temperature').value).toFixed(1);
+  });
+  $('session-temperature').addEventListener('change', () => {
+    if (!$('session-temperature-auto').checked) {
+      queuePatch('temperature', Number($('session-temperature').value));
+    }
+  });
+  $('fetch-models').addEventListener('click', fetchModels);
+
+  $('profile-form').addEventListener('submit', saveProfile);
+  $('profile-cancel').addEventListener('click', resetProfileForm);
+  // For a new profile the box follows the base URL until the user sets it.
+  $('profile-base-url').addEventListener('input', () => {
+    if (!state.profileSessionTouched) {
+      $('profile-opencode-session').checked = isOpenCodeUrl($('profile-base-url').value);
+    }
+  });
+  $('profile-opencode-session').addEventListener('change', () => {
+    state.profileSessionTouched = true;
+  });
+}
+
+async function init() {
+  bindEvents();
+  if (window.innerWidth <= 900) setPanelClosed(true);
+  try {
+    await loadProfiles();
+    await loadSessions();
+    if (state.sessions.length) state.current = await api(`/api/sessions/${state.sessions[0].id}`);
+  } catch (err) {
+    showError(err.message);
+  }
+  renderAll();
+  if (!state.profiles.length) openSettings('Add a provider profile to start chatting.');
+  else $('input').focus();
+}
+
+init();

@@ -1,0 +1,184 @@
+# BYOK LLM chat client — design
+
+Date: 2026-12-10
+Status: approved
+
+## Goal
+
+A local chat client for OpenAI-compatible LLM providers where the user brings their own API key.
+A Python service serves a web UI, talks to the provider, and stores every session as one JSON file.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Provider protocol | OpenAI-compatible only (`/chat/completions`, `/models`) |
+| API key storage | Server-side `data/config.json`; never sent to the browser |
+| Streaming | Server-Sent Events, with a Stop button that keeps the partial reply |
+| Stack | uv, Python 3.12, FastAPI, uvicorn, httpx |
+| Frontend | Vanilla HTML/CSS/JS with vendored `marked` and `highlight.js`; no build step |
+| Session ownership | The server owns session files; the browser only renders |
+| Model fields | Top-level `model` is the setting for the next reply; each assistant message records the model that produced it |
+| Provider profiles | Stored in config; a session references one by `profile_id` |
+| OpenCode Go | A per-profile flag sends `x-opencode-session: <session id>` on chat requests; other providers never receive it |
+| Theme | Light |
+
+## Architecture
+
+```
+browser (vanilla JS)  --HTTP/SSE-->  FastAPI (127.0.0.1:8001)  --HTTPS-->  OpenAI-compatible API
+                                        |
+                                        +-- data/config.json            profiles + API keys
+                                        +-- data/sessions/<uuid>.json   one file per session
+```
+
+Modules:
+
+- `src/chatclient/app.py` — FastAPI routes and static file serving.
+- `src/chatclient/store.py` — session JSON read and write (atomic, one lock per session).
+- `src/chatclient/llm.py` — upstream client: builds the request, parses the provider's SSE stream.
+- `src/chatclient/config.py` — profiles and API key loading and saving.
+- `src/chatclient/static/` — `index.html`, `style.css`, `app.js`, `vendor/`.
+
+The server binds `127.0.0.1` only. There is no authentication and no CORS; it is a single-user local tool.
+
+## Data on disk
+
+### Session file: `data/sessions/<uuid>.json`
+
+```json
+{
+  "id": "0f3c...",
+  "title": "Explain SSE",
+  "created_at": "2026-12-10T14:20:00+08:00",
+  "updated_at": "2026-12-10T14:23:11+08:00",
+  "profile_id": "deepseek",
+  "model": "deepseek-chat",
+  "system_prompt": "",
+  "temperature": null,
+  "reasoning_effort": null,
+  "messages": [
+    {"role": "user", "content": "Explain SSE", "created_at": "..."},
+    {"role": "assistant", "content": "Server-Sent Events...", "created_at": "...", "model": "deepseek-chat", "reasoning": "First, the browser opens..."}
+  ]
+}
+```
+
+Field notes:
+
+- `model` (top level) is a setting: the model used for the next reply. It changes when the user switches models mid-session.
+- `messages[].model` on assistant messages is a record: the model that produced that reply. It is written once and never changes.
+- `messages[].reasoning` is the thinking text the provider streamed alongside that reply, or null when the provider sent none.
+- `profile_id` references a profile in `data/config.json`. It keeps API keys out of session files (one copy of the key, in one place) and keeps a session tied to its provider even when the active profile changes. If the referenced profile is deleted, the session falls back to the active profile on the next send.
+- `title` is set from the first user message (first 40 characters) while it is still the default.
+- `temperature` is a number from 0 to 2, or `null` for **auto**: no `temperature` is sent at all, so the provider applies its own default (several reasoning models reject the parameter). New sessions start on auto; the Auto checkbox in the panel switches between the two.
+- `reasoning_effort` is `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`, or `null` for the provider's own default (nothing sent). It is forwarded as `reasoning_effort` in the request body; providers that support it adjust how much the model thinks, and others may ignore or reject the field or a particular level. Sessions saved by an older version with `"off"` are read as `"none"`.
+- A rename changes only `title` and leaves `updated_at` alone, so the session list does not reorder.
+
+### Config file: `data/config.json`
+```json
+{
+  "active_profile_id": "deepseek",
+  "profiles": [
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key": "sk-...",
+      "default_model": "deepseek-chat",
+      "opencode_session": false
+    }
+  ]
+}
+```
+
+API responses expose `has_key: true` instead of the key itself.
+
+`opencode_session` makes every chat request that uses the profile carry
+`x-opencode-session: <session id>`. OpenCode Go rejects requests without a
+stable session id per conversation. The UI ticks the box for a new profile
+whose base URL contains `opencode.ai`, until the user sets it. Every upstream
+request also sends `User-Agent: chatclient/<version>`.
+
+### Model list cache: `data/models/<profile>.json`
+
+```json
+{
+  "profile_id": "deepseek",
+  "base_url": "https://api.deepseek.com/v1",
+  "fetched_at": "2026-12-11T09:20:00+08:00",
+  "models": [{"id": "deepseek-chat", "reasoning_efforts": null}]
+}
+```
+
+The provider's model list is saved the first time it is read and reused from
+disk afterwards, so opening a chat fills the model picker and the thinking
+levels without a network round trip. Fetch refreshes it. A saved list is
+ignored when the profile's `base_url` has changed, and removed with the
+profile. If a refresh fails, the saved list is returned with a `warning`
+instead of an error.
+
+## HTTP API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | the web UI |
+| GET / POST | `/api/profiles` | list (keys masked) / create |
+| PUT / DELETE | `/api/profiles/{id}` | update / remove |
+| POST | `/api/profiles/{id}/activate` | set the active profile |
+| GET | `/api/profiles/{id}/models` | the provider's `/models`: `{"models": [{"id", "reasoning_efforts"}], "cached", "fetched_at", "warning"?}`; `?refresh=1` asks the provider again |
+| GET / POST | `/api/sessions` | list summaries / create |
+| GET / PATCH / DELETE | `/api/sessions/{id}` | load / edit title, model, system prompt, temperature (null = auto), reasoning_effort (null = auto), profile / delete |
+| POST | `/api/sessions/{id}/duplicate` | copy a session: same settings, messages, title and timestamps; only the id is new |
+| POST | `/api/sessions/{id}/chat` | send a message; the reply is an SSE stream |
+
+## Chat flow
+
+1. The browser posts `{"content": "..."}`. The server appends the user message to the session file immediately, so a crash mid-stream keeps the question.
+2. The server sends the system prompt (if any) plus all messages to `{base_url}/chat/completions` with `stream: true`, the profile's key, and `temperature` / `reasoning_effort` only when the session sets them.
+3. Thinking text that providers send outside the answer (`reasoning_content`, or `reasoning` on some gateways) is forwarded as `event: reasoning`; the answer follows as `event: token`. The reply ends with `event: done` carrying the saved assistant message.
+4. When the stream ends, or the user clicks Stop (the browser aborts the fetch), the server cancels the upstream call and saves whatever text arrived as the assistant message, with any reasoning alongside it.
+5. The first user message sets the title if the title is still the default.
+6. `{"retry": true}` resends the trailing user message without duplicating it.
+
+Each reply is a stream of its own and is tied to its session. The browser keeps reading a reply after the user opens or starts another chat; the sidebar marks that chat as generating, and the reply is there (complete or still growing) when the user returns. Only one reply at a time may run per session, so the server answers a second chat request for the same session with 409.
+
+## Error handling
+
+- Provider errors (bad key, unknown model, rate limit) and network failures are returned as `event: error` with the status and the provider's message. No assistant message is saved, unless tokens had already arrived, in which case the partial reply is kept. The UI shows the error, with a Retry button when the last message is the unanswered question. An error from a reply that ran in another chat is shown when the user opens that chat. A connection that never reached the provider is described plainly: an unresolvable host, a timeout or a refused connection.
+- A stream that ends without a finish marker (`finish_reason` or `data: [DONE]`) is treated as cut short: the partial reply is saved and an error event says so, instead of passing the fragment off as a complete answer.
+- The browser tells a deliberate Stop apart from a dropped connection: an unexpected abort is reported, while Stop keeps the partial reply quietly.
+- A second chat request for a session that is still streaming gets 409. Deleting a chat stops its reply first.
+- Writes are atomic (temporary file plus replace) and serialised per session, so a file is never half-written. A failure to save is reported as an error event.
+- A missing session gives 404. An unreadable file is skipped in the session list and reported as a warning rather than breaking the page. An unreadable config file is moved aside as `config.json.corrupt-<timestamp>` and the app starts with no profiles.
+
+## UI
+
+Three areas:
+
+- **Left sidebar** — New chat, session list ordered by last update, with a duplicate (⧉), rename (✎) and delete (×) button on each row; chats with a reply still generating are marked. New chat copies the settings of the chat on screen (provider, model, system prompt, temperature, thinking level) and starts with no messages; with no chat open it uses the active profile's defaults.
+- **Chat header** — the title, renameable by double-click; Enter saves, Escape cancels.
+- **Conversation** — Markdown replies with highlighted code and a copy button. Reasoning appears in a collapsible block above the answer: open while it streams and while it is all that has arrived, folded once the answer starts, collapsed when reopened later. The list follows the bottom while a reply streams only when the reader is already there; scrolling up holds the view still, scrolling back down resumes following. Composer with Enter to send and Shift+Enter for a newline; Send and Stop.
+- **Right panel** — the session's profile, model (a combobox: text field plus the list fetched from the provider), system prompt, temperature (a slider with an Auto checkbox), thinking level (Default, None, Minimal, Low, Medium, High, Xhigh, Max).
+
+  Fetching models also reads each model's `capabilities.reasoning.effort` and offers only the levels that model reports; a provider that reports nothing gets all seven, and a level already saved on the chat is never hidden.
+
+  Each profile keeps its own saved list. Switching the profile in the panel switches the list with it, and a slow answer for a profile the user has already left is discarded rather than applied to the new one.
+- **Settings dialog** — manage profiles and choose the active one.
+
+## Testing
+
+`pytest` with a fake upstream (`httpx` mock transport):
+
+- token streaming and saving of the assistant message;
+- reasoning text streamed as its own event and saved with the reply;
+- Stop mid-stream saves a partial reply;
+- a 401 from the provider produces an error event and saves no assistant message;
+- two chats streaming at the same time against a real server;
+- session store round-trips and corrupt-file handling.
+
+The UI logic is exercised during development with jsdom scripts driving the real page (streaming, Stop, model picker, temperature, background replies); layout is checked by eye in a browser.
+
+## Out of scope for v1
+
+Editing, regenerating or deleting individual messages; attachments; tool calls; multiple users; cloud sync.
