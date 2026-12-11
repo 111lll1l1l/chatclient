@@ -68,7 +68,7 @@ Field notes:
 
 - `model` (top level) is a setting: the model used for the next reply. It changes when the user switches models mid-session.
 - `messages[].model` on assistant messages is a record: the model that produced that reply. It is written once and never changes.
-- `messages[].reasoning` is the thinking text the provider streamed alongside that reply, or null when the provider sent none.
+- `messages[].reasoning` is the thinking text the provider streamed alongside that reply, or null when the provider sent none or only whitespace.
 - `profile_id` references a profile in `data/config.json`. It keeps API keys out of session files (one copy of the key, in one place) and keeps a session tied to its provider even when the active profile changes. If the referenced profile is deleted, the session falls back to the active profile on the next send.
 - `title` is set from the first user message (first 40 characters) while it is still the default.
 - `temperature` is a number from 0 to 2, or `null` for **auto**: no `temperature` is sent at all, so the provider applies its own default (several reasoning models reject the parameter). New sessions start on auto; the Auto checkbox in the panel switches between the two.

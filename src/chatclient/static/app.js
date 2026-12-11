@@ -881,6 +881,11 @@ function renderMessages() {
   else box.scrollTop = previousTop;
 }
 
+/* Whitespace-only thinking is no thinking at all: keep the block away. */
+function hasReasoning(text) {
+  return Boolean(text && text.trim());
+}
+
 function reasoningElement(text, { open = false, streaming = false } = {}) {
   const details = document.createElement('details');
   details.className = 'reasoning';
@@ -891,7 +896,7 @@ function reasoningElement(text, { open = false, streaming = false } = {}) {
   body.className = 'reasoning-text';
   body.textContent = text || '';
   details.append(summary, body);
-  details.hidden = !text;
+  details.hidden = !hasReasoning(text);
   return details;
 }
 
@@ -902,7 +907,7 @@ function messageElement(message) {
   head.className = 'message-head';
   head.textContent = message.role === 'user' ? 'You' : (message.model || 'Assistant');
   el.append(head);
-  if (message.role === 'assistant' && message.reasoning) {
+  if (message.role === 'assistant' && hasReasoning(message.reasoning)) {
     el.appendChild(reasoningElement(message.reasoning));
   }
   const body = document.createElement('div');
@@ -930,8 +935,9 @@ function appendLiveBubble(run) {
 function updateLiveBubble(run) {
   const bubble = run.bubble;
   if (!bubble) return;
-  bubble.reasoning.hidden = !run.reasoning;
-  if (run.reasoning) {
+  const thinking = hasReasoning(run.reasoning);
+  bubble.reasoning.hidden = !thinking;
+  if (thinking) {
     bubble.reasoning.querySelector('.reasoning-text').textContent = run.reasoning;
     // Keep the thinking visible while it is all there is; fold it once the
     // answer itself starts.

@@ -348,7 +348,8 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
                     content="".join(parts),
                     created_at=now_iso(),
                     model=session.model,
-                    reasoning=reasoning or None,
+                    # Whitespace-only thinking is no thinking at all.
+                    reasoning=reasoning if reasoning.strip() else None,
                 ),
             )
             return updated.messages[-1]

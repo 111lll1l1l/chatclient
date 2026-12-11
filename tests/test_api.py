@@ -269,6 +269,29 @@ async def test_save_failure_is_reported(
     assert [m["role"] for m in (await saved_session(client, session["id"]))["messages"]] == ["user"]
 
 
+async def test_whitespace_only_reasoning_is_not_stored(
+    client: httpx.AsyncClient, upstream: Upstream
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = sse_body(
+            [
+                {"choices": [{"delta": {"reasoning_content": "   "}}]},
+                {"choices": [{"delta": {"reasoning_content": "\n\t"}}]},
+                token("Answer"),
+            ]
+        )
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+
+    upstream.handler = handler
+    await add_profile(client)
+    session = await add_session(client, model="test-model")
+
+    await chat(client, session["id"], {"content": "hi"})
+    reply = (await saved_session(client, session["id"]))["messages"][-1]
+    assert reply["content"] == "Answer"
+    assert reply["reasoning"] is None
+
+
 async def test_reasoning_is_streamed_and_saved(client: httpx.AsyncClient, upstream: Upstream) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         body = sse_body(
