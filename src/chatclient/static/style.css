@@ -117,6 +117,9 @@ h3 { font-size: 14px; }
 #panel label.checkbox { display: flex; align-items: flex-start; gap: 8px; color: var(--text); cursor: pointer; }
 #panel label.checkbox input { width: auto; padding: 0; margin-top: 3px; flex-shrink: 0; }
 #panel output { color: var(--text); float: right; }
+/* The prompt box takes the spare height, so the panel fits its content exactly
+ * and shows no scrollbar until the window is genuinely too short. */
+#session-system { flex: 1 1 0; min-height: 64px; resize: none; }
 #panel input[type="range"] { padding: 0; border: 0; background: transparent; }
 
 .sidebar-head {
