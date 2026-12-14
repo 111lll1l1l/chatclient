@@ -95,7 +95,8 @@ Chats can be organised into **groups** (folders):
 - Click a group's header to fold or unfold it; the folded state is remembered in
   the browser. The **✎** and **×** buttons on the header rename or delete the
   group — deleting it leaves its chats ungrouped.
-- Chats outside any group appear under **Ungrouped**.
+- Chats outside any group appear under **Ungrouped**, which folds and unfolds
+  like a group (and remembers it in the browser too).
 
 **New chat** starts from the chat you are looking at: the same provider, model,
 system prompt, temperature and thinking level, with an empty conversation. With

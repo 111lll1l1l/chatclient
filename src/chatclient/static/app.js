@@ -971,11 +971,16 @@ function renderSessions() {
 }
 
 /* A group header with its chats, or the ungrouped section (group === null). */
+/* The ungrouped section folds like a group; its key cannot collide with a
+ * group id, which is always a slug. */
+const UNGROUPED_KEY = '__ungrouped__';
+
 function groupSection(group, label, sessions) {
-  const collapsed = group ? state.collapsedGroups.has(group.id) : false;
+  const key = group ? group.id : UNGROUPED_KEY;
+  const collapsed = state.collapsedGroups.has(key);
   const wrapper = document.createElement('li');
   wrapper.className = 'group' + (group ? '' : ' group-ungrouped');
-  if (group && collapsed) wrapper.classList.add('collapsed');
+  if (collapsed) wrapper.classList.add('collapsed');
 
   const head = document.createElement('div');
   head.className = 'group-head';
@@ -994,7 +999,7 @@ function groupSection(group, label, sessions) {
   count.className = 'group-count';
   count.textContent = String(sessions.length);
   toggle.append(caret, name, count);
-  if (group) toggle.addEventListener('click', () => toggleGroup(group.id));
+  toggle.addEventListener('click', () => toggleGroup(key));
 
   head.appendChild(toggle);
 
