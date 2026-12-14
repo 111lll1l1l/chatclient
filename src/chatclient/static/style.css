@@ -209,7 +209,23 @@ h3 { font-size: 14px; }
 .empty { color: var(--muted); text-align: center; margin: auto; max-width: 420px; }
 
 .message { display: flex; flex-direction: column; gap: 4px; max-width: 860px; width: 100%; margin: 0 auto; }
-.message-head { font-size: 12px; color: var(--muted); }
+.message-head { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.message-copy {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.message:hover .message-copy, .message-copy:focus-visible { opacity: 1; }
+.message-copy:hover:not(:disabled) { color: var(--accent); background: var(--raised); }
+@media (hover: none) {
+  .message-copy { opacity: 1; }
+}
 .message.user { align-items: flex-end; }
 .message.user .message-body {
   background: var(--user-bubble);

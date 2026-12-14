@@ -900,13 +900,42 @@ function reasoningElement(text, { open = false, streaming = false } = {}) {
   return details;
 }
 
+/* Copies text to the clipboard and reports on the button itself. */
+async function copyToClipboard(text, button) {
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Copied';
+  } catch {
+    button.textContent = 'Failed';
+  }
+  setTimeout(() => { button.textContent = 'Copy'; }, 1200);
+}
+
+function messageCopyButton(getText) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'message-copy';
+  button.textContent = 'Copy';
+  button.title = 'Copy this message';
+  button.addEventListener('click', () => copyToClipboard(getText(), button));
+  return button;
+}
+
+function messageHead(label, getText) {
+  const head = document.createElement('div');
+  head.className = 'message-head';
+  const name = document.createElement('span');
+  name.textContent = label;
+  head.append(name);
+  if (getText) head.append(messageCopyButton(getText));
+  return head;
+}
+
 function messageElement(message) {
   const el = document.createElement('article');
   el.className = `message ${message.role}`;
-  const head = document.createElement('div');
-  head.className = 'message-head';
-  head.textContent = message.role === 'user' ? 'You' : (message.model || 'Assistant');
-  el.append(head);
+  const label = message.role === 'user' ? 'You' : (message.model || 'Assistant');
+  el.append(messageHead(label, () => message.content));
   if (message.role === 'assistant' && hasReasoning(message.reasoning)) {
     el.appendChild(reasoningElement(message.reasoning));
   }
@@ -921,9 +950,8 @@ function messageElement(message) {
 function appendLiveBubble(run) {
   const el = document.createElement('article');
   el.className = 'message assistant';
-  const head = document.createElement('div');
-  head.className = 'message-head';
-  head.textContent = (state.current && state.current.model) || 'Assistant';
+  const label = (state.current && state.current.model) || 'Assistant';
+  const head = messageHead(label, () => run.text);
   const reasoning = reasoningElement(run.reasoning, { open: true, streaming: true });
   const body = document.createElement('div');
   body.className = 'message-body';

@@ -155,6 +155,10 @@ Switching chats never interrupts a reply: it keeps arriving in the background.
 If a provider ends a stream early, the partial reply is kept and an error banner
 says so, rather than presenting the fragment as a finished answer.
 
+Every message has a **Copy** button on hover: the answer copies its Markdown
+source, the question its text, and a reply still streaming copies what has
+arrived so far.
+
 ## Security notes
 
 - The API key is stored in plain text in `data/config.json` and is never sent to
