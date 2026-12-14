@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from .config import ConfigStore, Profile, ProfileNotFound, normalise_base_url, profile_view
+from .groups import GroupNotFound, GroupStore
 from .llm import UpstreamError, list_models, stream_chat
 from .model_cache import ModelCache
 from .storage import now_iso
@@ -99,6 +100,15 @@ class ChatBody(BaseModel):
     retry: bool = False
 
 
+class GroupBody(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class GroupAssign(BaseModel):
+    # None takes the session out of its group.
+    group_id: str | None = None
+
+
 # --- helpers ----------------------------------------------------------------
 
 
@@ -161,6 +171,7 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
     config_store = ConfigStore(data_dir / "config.json")
     sessions = SessionStore(data_dir / "sessions")
     model_cache = ModelCache(data_dir / "models")
+    groups = GroupStore(data_dir / "groups.json")
     owns_client = http_client is None
 
     @asynccontextmanager
@@ -264,6 +275,52 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
         entry = model_cache.save(profile.id, profile.base_url, models)
         return {"models": entry["models"], "cached": False, "fetched_at": entry["fetched_at"]}
 
+    # --- groups ---
+
+    @app.get("/api/groups")
+    async def list_groups() -> dict[str, Any]:
+        data = groups.list()
+        return {
+            "groups": [group.model_dump() for group in data.groups],
+            "assignments": data.assignments,
+        }
+
+    @app.post("/api/groups", status_code=201)
+    async def create_group(body: GroupBody) -> dict[str, Any]:
+        data = groups.create(body.name)
+        return {
+            "groups": [group.model_dump() for group in data.groups],
+            "assignments": data.assignments,
+        }
+
+    @app.patch("/api/groups/{group_id}")
+    async def rename_group(group_id: str, body: GroupBody) -> dict[str, Any]:
+        try:
+            data = groups.rename(group_id, body.name)
+        except GroupNotFound:
+            raise HTTPException(status_code=404, detail="Group not found.") from None
+        return {
+            "groups": [group.model_dump() for group in data.groups],
+            "assignments": data.assignments,
+        }
+
+    @app.delete("/api/groups/{group_id}", status_code=204)
+    async def delete_group(group_id: str) -> Response:
+        try:
+            groups.delete(group_id)
+        except GroupNotFound:
+            raise HTTPException(status_code=404, detail="Group not found.") from None
+        return Response(status_code=204)
+
+    @app.put("/api/sessions/{session_id}/group", status_code=204)
+    async def assign_session_group(session_id: str, body: GroupAssign) -> Response:
+        _load_session(sessions, session_id)
+        try:
+            groups.assign(session_id, body.group_id)
+        except GroupNotFound:
+            raise HTTPException(status_code=404, detail="Group not found.") from None
+        return Response(status_code=204)
+
     # --- sessions ---
 
     @app.get("/api/sessions")
@@ -299,6 +356,7 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
             sessions.delete(session_id)
         except (SessionNotFound, InvalidSessionId):
             raise HTTPException(status_code=404, detail="Session not found.") from None
+        groups.unassign(session_id)
         return Response(status_code=204)
 
     @app.post("/api/sessions/{session_id}/duplicate", status_code=201)

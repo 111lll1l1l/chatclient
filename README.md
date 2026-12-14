@@ -87,6 +87,16 @@ The **⧉** button on a row duplicates the chat: a copy with the same settings,
 messages, title and timestamps is created and opened, and the original is left
 as it was. Only the id differs, so the two rows look alike in the list.
 
+Chats can be organised into **groups** (folders):
+
+- **New group** in the sidebar footer creates one; Enter saves, Escape cancels.
+- *Session settings → Group* moves the open chat into a group, or sets it back
+  to **No group**.
+- Click a group's header to fold or unfold it; the folded state is remembered in
+  the browser. The **✎** and **×** buttons on the header rename or delete the
+  group — deleting it leaves its chats ungrouped.
+- Chats outside any group appear under **Ungrouped**.
+
 **New chat** starts from the chat you are looking at: the same provider, model,
 system prompt, temperature and thinking level, with an empty conversation. With
 no chat open it uses the active profile and its default model.
@@ -96,6 +106,7 @@ no chat open it uses the active profile and its default model.
 ```
 data/
   config.json            provider profiles and API keys
+  groups.json            chat groups and which chat is in which
   models/<profile>.json  the last model list each provider reported
   sessions/<id>.json     one file per session
 ```

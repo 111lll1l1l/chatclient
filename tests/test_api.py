@@ -460,6 +460,47 @@ async def test_session_list_reports_unreadable_files(client: httpx.AsyncClient, 
     assert len(listed["warnings"]) == 1
 
 
+async def test_groups_and_their_chats(client: httpx.AsyncClient) -> None:
+    first = await add_session(client, model="m")
+    second = await add_session(client, model="m")
+
+    empty = (await client.get("/api/groups")).json()
+    assert empty == {"groups": [], "assignments": {}}
+
+    created = await client.post("/api/groups", json={"name": "Work"})
+    assert created.status_code == 201
+    assert created.json()["groups"] == [{"id": "work", "name": "Work"}]
+
+    assigned = await client.put(f"/api/sessions/{first['id']}/group", json={"group_id": "work"})
+    assert assigned.status_code == 204
+    assert (await client.get("/api/groups")).json()["assignments"] == {first["id"]: "work"}
+
+    renamed = await client.patch("/api/groups/work", json={"name": "Job"})
+    assert renamed.json()["groups"] == [{"id": "work", "name": "Job"}]
+
+    # Unknown group or session is refused.
+    assert (await client.put(f"/api/sessions/{first['id']}/group", json={"group_id": "nope"})).status_code == 404
+    assert (await client.put(f"/api/sessions/{'0' * 32}/group", json={"group_id": "work"})).status_code == 404
+
+    # Taking a chat out of its group.
+    assert (await client.put(f"/api/sessions/{first['id']}/group", json={"group_id": None})).status_code == 204
+    assert (await client.get("/api/groups")).json()["assignments"] == {}
+
+    # Deleting a group ungroups its chats.
+    await client.put(f"/api/sessions/{second['id']}/group", json={"group_id": "work"})
+    assert (await client.delete("/api/groups/work")).status_code == 204
+    data = (await client.get("/api/groups")).json()
+    assert data == {"groups": [], "assignments": {}}
+
+    # Deleting a chat removes its assignment.
+    await client.post("/api/groups", json={"name": "Temp"})
+    await client.put(f"/api/sessions/{second['id']}/group", json={"group_id": "temp"})
+    assert (await client.delete(f"/api/sessions/{second['id']}")).status_code == 204
+    assert (await client.get("/api/groups")).json()["assignments"] == {}
+
+    assert (await client.delete("/api/groups/nope")).status_code == 404
+
+
 async def test_patch_and_delete_a_session(client: httpx.AsyncClient) -> None:
     session = await add_session(client, model="m")
 

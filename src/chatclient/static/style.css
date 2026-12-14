@@ -129,11 +129,61 @@ h3 { font-size: 14px; }
   padding: 12px;
   border-bottom: 1px solid var(--border);
 }
-.sidebar-foot { padding: 10px 12px; border-top: 1px solid var(--border); }
-.sidebar-foot button { width: 100%; }
+.sidebar-foot { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 6px; }
+.sidebar-foot button { flex: 1; }
 #warnings { padding: 0 12px; }
 
 #session-list { list-style: none; margin: 0; padding: 8px; overflow-y: auto; flex: 1; }
+
+/* ---------- groups in the sidebar ---------- */
+
+.group { margin: 4px 0 2px; }
+.group-head { position: relative; display: flex; align-items: center; }
+.group-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.group-toggle:hover { color: var(--text); background: var(--raised); }
+.group-caret { width: 10px; font-size: 10px; flex-shrink: 0; }
+.group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-count { font-size: 11px; opacity: 0.7; }
+.group-rename, .group-delete {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+}
+.group-rename { right: 20px; padding: 1px 5px; font-size: 12px; }
+.group-delete { right: 2px; padding: 1px 5px; font-size: 14px; }
+.group-head:hover .group-rename, .group-rename:focus-visible,
+.group-head:hover .group-delete, .group-delete:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.group-rename:hover:not(:disabled) { color: var(--accent); }
+.group-delete:hover:not(:disabled) { color: var(--danger); }
+.group-sessions { list-style: none; margin: 0; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
+.group.collapsed .group-sessions { display: none; }
+.group-ungrouped .group-toggle { cursor: default; }
+.group-new { padding: 2px 4px; }
+.group-rename-input { flex: 1; min-width: 0; margin: 2px 4px; }
+
 .session { position: relative; display: flex; align-items: stretch; border-radius: 6px; }
 .session.current { background: var(--raised); }
 .session-open {

@@ -21,6 +21,7 @@ A Python service serves a web UI, talks to the provider, and stores every sessio
 | Model fields | Top-level `model` is the setting for the next reply; each assistant message records the model that produced it |
 | Provider profiles | Stored in config; a session references one by `profile_id` |
 | Custom headers | Per-profile name/value headers sent with every request; a value may contain `{session_id}`, which becomes the chat's session id (OpenCode Go needs `x-opencode-session` this way) |
+| Grouping | One folder per chat; group names and membership live in `data/groups.json`, so sessions keep their own files |
 | Theme | Light |
 
 ## Architecture
@@ -121,6 +122,20 @@ ignored when the profile's `base_url` has changed, and removed with the
 profile. If a refresh fails, the saved list is returned with a `warning`
 instead of an error.
 
+### Groups: `data/groups.json`
+
+```json
+{
+  "groups": [{"id": "work", "name": "Work"}],
+  "assignments": {"6f1c2b7e0d9a4c3f8b5a1e2d3c4b5a6f": "work"}
+}
+```
+
+A chat is in at most one group. Renaming a group touches only this file; a
+deleted group's chats become ungrouped, and a deleted chat loses its entry. A
+corrupt file is set aside like the config file, and the app starts with no
+groups.
+
 ## HTTP API
 
 | Method | Path | Purpose |
@@ -133,6 +148,9 @@ instead of an error.
 | GET / POST | `/api/sessions` | list summaries / create |
 | GET / PATCH / DELETE | `/api/sessions/{id}` | load / edit title, model, system prompt, temperature (null = auto), reasoning_effort (null = auto), profile / delete |
 | POST | `/api/sessions/{id}/duplicate` | copy a session: same settings, messages, title and timestamps; only the id is new |
+| GET / POST | `/api/groups` | list groups and assignments / create a group |
+| PATCH / DELETE | `/api/groups/{id}` | rename / delete (its chats become ungrouped) |
+| PUT | `/api/sessions/{id}/group` | put a chat in a group, or pass `null` to ungroup it |
 | POST | `/api/sessions/{id}/chat` | send a message; the reply is an SSE stream |
 
 ## Chat flow
@@ -159,10 +177,10 @@ Each reply is a stream of its own and is tied to its session. The browser keeps 
 
 Three areas:
 
-- **Left sidebar** — New chat, session list ordered by last update, with a duplicate (⧉), rename (✎) and delete (×) button on each row; chats with a reply still generating are marked. New chat copies the settings of the chat on screen (provider, model, system prompt, temperature, thinking level) and starts with no messages; with no chat open it uses the active profile's defaults.
+- **Left sidebar** — New chat and New group, then groups as foldable sections with their chats, and an **Ungrouped** section for chats outside any group. Each chat row has a duplicate (⧉), rename (✎) and delete (×) button; chats with a reply still generating are marked. New chat copies the settings of the chat on screen (provider, model, system prompt, temperature, thinking level) and starts with no messages; with no chat open it uses the active profile's defaults.
 - **Chat header** — the title, renameable by double-click; Enter saves, Escape cancels.
 - **Conversation** — Markdown replies with highlighted code. Every message has a copy button (the answer's Markdown source, the question's text), and so does each code block. Reasoning appears in a collapsible block above the answer: open while it streams and while it is all that has arrived, folded once the answer starts, collapsed when reopened later. The list follows the bottom while a reply streams only when the reader is already there; scrolling up holds the view still, scrolling back down resumes following. Composer with Enter to send and Shift+Enter for a newline; Send and Stop.
-- **Right panel** — the session's profile, model (a combobox: text field plus the list fetched from the provider), system prompt, temperature (a slider with an Auto checkbox), thinking level (Default, None, Minimal, Low, Medium, High, Xhigh, Max).
+- **Right panel** — the session's profile, group, model (a combobox: text field plus the list fetched from the provider), system prompt, temperature (a slider with an Auto checkbox), thinking level (Default, None, Minimal, Low, Medium, High, Xhigh, Max).
 
   Fetching models also reads each model's `capabilities.reasoning.effort` and offers only the levels that model reports; a provider that reports nothing gets all seven, and a level already saved on the chat is never hidden.
 

@@ -8,6 +8,9 @@ const state = {
   profiles: [],
   activeProfileId: null,
   sessions: [],          // summaries from the server
+  groups: [],            // chat groups, in creation order
+  assignments: {},       // session id -> group id
+  collapsedGroups: loadCollapsedGroups(),
   warnings: [],
   current: null,         // the open session, as the server has it
   editingProfileId: null, // profile being edited in Settings, or null
@@ -39,6 +42,23 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const activeProfile = () => state.profiles.find((p) => p.id === state.activeProfileId) || null;
 const profileById = (id) => state.profiles.find((p) => p.id === id) || null;
 const sessionProfile = (session) => (session && profileById(session.profile_id)) || activeProfile();
+
+/* Which groups are folded shut belongs to this browser, not the server. */
+const COLLAPSED_GROUPS_KEY = 'chatclient.collapsedGroups';
+
+function loadCollapsedGroups() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveCollapsedGroups() {
+  try {
+    localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...state.collapsedGroups]));
+  } catch { /* a private window may refuse storage; folding still works for the session */ }
+}
 
 /* ---------------------------------------------------------------------------
  * API
@@ -75,6 +95,17 @@ async function loadSessions() {
   const data = await api('/api/sessions');
   state.sessions = data.sessions;
   state.warnings = data.warnings;
+}
+
+async function loadGroups() {
+  try {
+    const data = await api('/api/groups');
+    state.groups = data.groups || [];
+    state.assignments = data.assignments || {};
+  } catch {
+    state.groups = state.groups || [];
+    state.assignments = state.assignments || {};
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -141,6 +172,7 @@ async function deleteSession(id) {
   runErrors.delete(id);
   try {
     await api(`/api/sessions/${id}`, { method: 'DELETE' });
+    delete state.assignments[id];
     if (state.current && state.current.id === id) {
       state.current = null;
       clearPending();
@@ -158,6 +190,12 @@ async function deleteSession(id) {
 async function duplicateSession(id) {
   try {
     const copy = await api(`/api/sessions/${id}/duplicate`, { method: 'POST' });
+    // The copy joins the group its source was in.
+    const groupId = state.assignments[id];
+    if (groupId) {
+      await api(`/api/sessions/${copy.id}/group`, { method: 'PUT', body: { group_id: groupId } });
+      state.assignments[copy.id] = groupId;
+    }
     state.current = copy;
     clearPending();
     hideError();
@@ -166,6 +204,116 @@ async function duplicateSession(id) {
     renderAll();
     scrollToBottom(true);
     $('input').focus();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Groups
+ * ------------------------------------------------------------------------ */
+
+function toggleGroup(groupId) {
+  if (state.collapsedGroups.has(groupId)) state.collapsedGroups.delete(groupId);
+  else state.collapsedGroups.add(groupId);
+  saveCollapsedGroups();
+  renderSessions();
+}
+
+function startNewGroup() {
+  if ($('session-list').querySelector('.group-new input')) return;
+  const item = document.createElement('li');
+  item.className = 'group-new';
+  const input = document.createElement('input');
+  input.placeholder = 'Group name';
+  input.maxLength = 80;
+  input.setAttribute('aria-label', 'New group name');
+  item.appendChild(input);
+  $('session-list').prepend(item);
+  input.focus();
+
+  let finished = false;
+  const finish = async (save) => {
+    if (finished) return;
+    finished = true;
+    const value = input.value.trim();
+    item.remove();
+    if (!save || !value) return;
+    try {
+      await api('/api/groups', { method: 'POST', body: { name: value } });
+      await loadGroups();
+      renderAll();
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') finish(true);
+    if (event.key === 'Escape') finish(false);
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+async function renameGroup(group, toggleEl) {
+  if ($('session-list').querySelector('.group-rename-input')) return;
+  const input = document.createElement('input');
+  input.className = 'group-rename-input';
+  input.maxLength = 80;
+  input.value = group.name;
+  input.setAttribute('aria-label', `Rename group ${group.name}`);
+  toggleEl.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+  const finish = async (save) => {
+    if (finished) return;
+    finished = true;
+    const value = input.value.trim();
+    if (input.isConnected) input.replaceWith(toggleEl);
+    if (save && value && value !== group.name) {
+      try {
+        await api(`/api/groups/${group.id}`, { method: 'PATCH', body: { name: value } });
+        await loadGroups();
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+    renderAll();
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') finish(true);
+    if (event.key === 'Escape') finish(false);
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+async function deleteGroup(group) {
+  const count = state.sessions.filter((session) => state.assignments[session.id] === group.id).length;
+  const note = count ? ` Its ${count} chat${count > 1 ? 's' : ''} become ungrouped.` : '';
+  if (!window.confirm(`Delete the group "${group.name}"?${note}`)) return;
+  try {
+    await api(`/api/groups/${group.id}`, { method: 'DELETE' });
+    state.collapsedGroups.delete(group.id);
+    saveCollapsedGroups();
+    await loadGroups();
+    renderAll();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function onGroupChange() {
+  if (!state.current) return;
+  const groupId = $('session-group').value || null;
+  try {
+    await api(`/api/sessions/${state.current.id}/group`, {
+      method: 'PUT',
+      body: { group_id: groupId }
+    });
+    if (groupId) state.assignments[state.current.id] = groupId;
+    else delete state.assignments[state.current.id];
+    renderSessions();
   } catch (err) {
     showError(err.message);
   }
@@ -802,57 +950,125 @@ function renderAll() {
 function renderSessions() {
   const list = $('session-list');
   list.textContent = '';
+  const byGroup = new Map(state.groups.map((group) => [group.id, []]));
+  const ungrouped = [];
   for (const session of state.sessions) {
-    const item = document.createElement('li');
-    item.className = 'session' + (state.current && state.current.id === session.id ? ' current' : '');
-
-    const open = document.createElement('button');
-    open.type = 'button';
-    open.className = 'session-open';
-    const title = document.createElement('span');
-    title.className = 'session-title';
-    title.textContent = session.title;
-    const meta = document.createElement('span');
-    meta.className = 'session-meta';
-    const running = runs.has(session.id);
-    meta.textContent = running ? 'generating…' : relativeTime(session.updated_at);
-    item.classList.toggle('running', running);
-    open.append(title, meta);
-    open.addEventListener('click', () => openSession(session.id));
-
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'session-delete';
-    remove.textContent = '×';
-    remove.title = 'Delete chat';
-    remove.setAttribute('aria-label', `Delete ${session.title}`);
-    remove.addEventListener('click', () => deleteSession(session.id));
-
-    const rename = document.createElement('button');
-    rename.type = 'button';
-    rename.className = 'session-rename';
-    rename.textContent = '✎';
-    rename.title = 'Rename chat';
-    rename.setAttribute('aria-label', `Rename ${session.title}`);
-    rename.addEventListener('click', () => renameSession(session.id, open));
-
-    const duplicate = document.createElement('button');
-    duplicate.type = 'button';
-    duplicate.className = 'session-duplicate';
-    duplicate.textContent = '⧉';
-    duplicate.title = 'Duplicate chat';
-    duplicate.setAttribute('aria-label', `Duplicate ${session.title}`);
-    duplicate.addEventListener('click', () => duplicateSession(session.id));
-
-    item.append(open, duplicate, rename, remove);
-    list.appendChild(item);
+    const groupId = state.assignments[session.id];
+    if (groupId && byGroup.has(groupId)) byGroup.get(groupId).push(session);
+    else ungrouped.push(session);
   }
+
+  for (const group of state.groups) {
+    list.appendChild(groupSection(group, group.name, byGroup.get(group.id)));
+  }
+  if (ungrouped.length) list.appendChild(groupSection(null, 'Ungrouped', ungrouped));
 
   const warnings = $('warnings');
   warnings.hidden = state.warnings.length === 0;
   warnings.textContent = state.warnings.length
     ? `${state.warnings.length} session file(s) could not be read and are not listed.`
     : '';
+}
+
+/* A group header with its chats, or the ungrouped section (group === null). */
+function groupSection(group, label, sessions) {
+  const collapsed = group ? state.collapsedGroups.has(group.id) : false;
+  const wrapper = document.createElement('li');
+  wrapper.className = 'group' + (group ? '' : ' group-ungrouped');
+  if (group && collapsed) wrapper.classList.add('collapsed');
+
+  const head = document.createElement('div');
+  head.className = 'group-head';
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'group-toggle';
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  const caret = document.createElement('span');
+  caret.className = 'group-caret';
+  caret.textContent = collapsed ? '▸' : '▾';
+  const name = document.createElement('span');
+  name.className = 'group-name';
+  name.textContent = label;
+  const count = document.createElement('span');
+  count.className = 'group-count';
+  count.textContent = String(sessions.length);
+  toggle.append(caret, name, count);
+  if (group) toggle.addEventListener('click', () => toggleGroup(group.id));
+
+  head.appendChild(toggle);
+
+  if (group) {
+    const rename = document.createElement('button');
+    rename.type = 'button';
+    rename.className = 'group-rename';
+    rename.textContent = '✎';
+    rename.title = 'Rename group';
+    rename.setAttribute('aria-label', `Rename group ${group.name}`);
+    rename.addEventListener('click', () => renameGroup(group, toggle));
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'group-delete';
+    remove.textContent = '×';
+    remove.title = 'Delete group (its chats become ungrouped)';
+    remove.setAttribute('aria-label', `Delete group ${group.name}`);
+    remove.addEventListener('click', () => deleteGroup(group));
+
+    head.append(rename, remove);
+  }
+
+  const items = document.createElement('ul');
+  items.className = 'group-sessions';
+  for (const session of sessions) items.appendChild(sessionItem(session));
+  wrapper.append(head, items);
+  return wrapper;
+}
+
+function sessionItem(session) {
+  const item = document.createElement('li');
+  item.className = 'session' + (state.current && state.current.id === session.id ? ' current' : '');
+
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'session-open';
+  const title = document.createElement('span');
+  title.className = 'session-title';
+  title.textContent = session.title;
+  const meta = document.createElement('span');
+  meta.className = 'session-meta';
+  const running = runs.has(session.id);
+  meta.textContent = running ? 'generating…' : relativeTime(session.updated_at);
+  item.classList.toggle('running', running);
+  open.append(title, meta);
+  open.addEventListener('click', () => openSession(session.id));
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'session-delete';
+  remove.textContent = '×';
+  remove.title = 'Delete chat';
+  remove.setAttribute('aria-label', `Delete ${session.title}`);
+  remove.addEventListener('click', () => deleteSession(session.id));
+
+  const rename = document.createElement('button');
+  rename.type = 'button';
+  rename.className = 'session-rename';
+  rename.textContent = '✎';
+  rename.title = 'Rename chat';
+  rename.setAttribute('aria-label', `Rename ${session.title}`);
+  rename.addEventListener('click', () => renameSession(session.id, open));
+
+  const duplicate = document.createElement('button');
+  duplicate.type = 'button';
+  duplicate.className = 'session-duplicate';
+  duplicate.textContent = '⧉';
+  duplicate.title = 'Duplicate chat';
+  duplicate.setAttribute('aria-label', `Duplicate ${session.title}`);
+  duplicate.addEventListener('click', () => duplicateSession(session.id));
+
+  item.append(open, duplicate, rename, remove);
+  return item;
 }
 
 function renderMessages() {
@@ -1037,7 +1253,25 @@ function renderPanel() {
   $('session-system').value = session ? session.system_prompt : '';
   $('session-thinking').value = (session && session.reasoning_effort) || '';
   renderThinkingOptions();
+  renderGroupSelect(session);
   renderTemperature();
+}
+
+/* Where the open chat lives; the list itself is built in the sidebar. */
+function renderGroupSelect(session) {
+  const select = $('session-group');
+  select.textContent = '';
+  const none = document.createElement('option');
+  none.value = '';
+  none.textContent = 'No group';
+  select.appendChild(none);
+  for (const group of state.groups) {
+    const option = document.createElement('option');
+    option.value = group.id;
+    option.textContent = group.name;
+    select.appendChild(option);
+  }
+  select.value = (session && state.assignments[session.id]) || '';
 }
 
 /* Temperature is either a number from the slider, or "auto": no temperature is
@@ -1320,6 +1554,7 @@ async function deleteProfile(profile) {
 
 function bindEvents() {
   $('new-chat').addEventListener('click', newChat);
+  $('new-group').addEventListener('click', startNewGroup);
   $('open-settings').addEventListener('click', () => openSettings());
   $('close-settings').addEventListener('click', () => $('settings-dialog').close());
   $('chat-title').addEventListener('dblclick', startRename);
@@ -1343,6 +1578,7 @@ function bindEvents() {
   $('input').addEventListener('input', () => autoGrow($('input')));
 
   $('session-profile').addEventListener('change', onProfileChange);
+  $('session-group').addEventListener('change', onGroupChange);
   $('session-model').addEventListener('focus', onModelFieldFocus);
   $('session-model').addEventListener('click', onModelFieldClick);
   $('session-model').addEventListener('input', onModelFieldInput);
@@ -1380,6 +1616,7 @@ async function init() {
   if (window.innerWidth <= 900) setPanelClosed(true);
   try {
     await loadProfiles();
+    await loadGroups();
     await loadSessions();
     if (state.sessions.length) state.current = await api(`/api/sessions/${state.sessions[0].id}`);
   } catch (err) {
