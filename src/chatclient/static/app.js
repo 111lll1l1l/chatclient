@@ -220,7 +220,9 @@ function toggleGroup(groupId) {
   renderSessions();
 }
 
-function startNewGroup() {
+/* Create a group from the sidebar; when started from a chat's move menu, that
+ * chat joins the new group. */
+function startNewGroup(pendingSessionId = null) {
   if ($('session-list').querySelector('.group-new input')) return;
   const item = document.createElement('li');
   item.className = 'group-new';
@@ -239,9 +241,14 @@ function startNewGroup() {
     const value = input.value.trim();
     item.remove();
     if (!save || !value) return;
+    const before = new Set(state.groups.map((group) => group.id));
     try {
       await api('/api/groups', { method: 'POST', body: { name: value } });
       await loadGroups();
+      if (pendingSessionId) {
+        const created = state.groups.find((group) => !before.has(group.id));
+        if (created) await assignSession(pendingSessionId, created.id);
+      }
       renderAll();
     } catch (err) {
       showError(err.message);
@@ -303,20 +310,76 @@ async function deleteGroup(group) {
   }
 }
 
-async function onGroupChange() {
-  if (!state.current) return;
-  const groupId = $('session-group').value || null;
+async function assignSession(sessionId, groupId) {
+  closeMoveMenu();
   try {
-    await api(`/api/sessions/${state.current.id}/group`, {
+    await api(`/api/sessions/${sessionId}/group`, {
       method: 'PUT',
       body: { group_id: groupId }
     });
-    if (groupId) state.assignments[state.current.id] = groupId;
-    else delete state.assignments[state.current.id];
+    if (groupId) state.assignments[sessionId] = groupId;
+    else delete state.assignments[sessionId];
     renderSessions();
   } catch (err) {
     showError(err.message);
   }
+}
+
+/* The move menu opens under a chat row: pick a group, leave it, or start a new
+ * one. It is the only place a chat's group is set. */
+
+let moveMenu = null;
+
+function closeMoveMenu() {
+  if (!moveMenu) return;
+  moveMenu.remove();
+  moveMenu = null;
+  document.removeEventListener('click', closeMoveMenuOnOutside, true);
+  document.removeEventListener('keydown', closeMoveMenuOnEscape, true);
+}
+
+function closeMoveMenuOnOutside(event) {
+  if (moveMenu && !moveMenu.contains(event.target)) closeMoveMenu();
+}
+
+function closeMoveMenuOnEscape(event) {
+  if (event.key === 'Escape') closeMoveMenu();
+}
+
+function openMoveMenu(sessionId, row) {
+  closeMoveMenu();
+  const menu = document.createElement('div');
+  menu.className = 'move-menu';
+  menu.setAttribute('role', 'menu');
+
+  const addItem = (label, current, action) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'move-item' + (current ? ' current' : '');
+    button.setAttribute('role', 'menuitemradio');
+    button.setAttribute('aria-checked', String(current));
+    button.textContent = label;
+    button.addEventListener('click', action);
+    menu.appendChild(button);
+  };
+
+  const current = state.assignments[sessionId];
+  addItem('No group', !current, () => assignSession(sessionId, null));
+  for (const group of state.groups) {
+    addItem(group.name, current === group.id, () => assignSession(sessionId, group.id));
+  }
+  const separator = document.createElement('div');
+  separator.className = 'move-separator';
+  menu.appendChild(separator);
+  addItem('New group…', false, () => {
+    closeMoveMenu();
+    startNewGroup(sessionId);
+  });
+
+  row.appendChild(menu);
+  moveMenu = menu;
+  document.addEventListener('click', closeMoveMenuOnOutside, true);
+  document.addEventListener('keydown', closeMoveMenuOnEscape, true);
 }
 
 function startRename() {
@@ -1072,7 +1135,18 @@ function sessionItem(session) {
   duplicate.setAttribute('aria-label', `Duplicate ${session.title}`);
   duplicate.addEventListener('click', () => duplicateSession(session.id));
 
-  item.append(open, duplicate, rename, remove);
+  const move = document.createElement('button');
+  move.type = 'button';
+  move.className = 'session-move';
+  move.textContent = '⇥';
+  move.title = 'Move to group';
+  move.setAttribute('aria-label', `Move ${session.title} to a group`);
+  move.addEventListener('click', (event) => {
+    event.stopPropagation();
+    openMoveMenu(session.id, item);
+  });
+
+  item.append(open, move, duplicate, rename, remove);
   return item;
 }
 
@@ -1258,25 +1332,7 @@ function renderPanel() {
   $('session-system').value = session ? session.system_prompt : '';
   $('session-thinking').value = (session && session.reasoning_effort) || '';
   renderThinkingOptions();
-  renderGroupSelect(session);
   renderTemperature();
-}
-
-/* Where the open chat lives; the list itself is built in the sidebar. */
-function renderGroupSelect(session) {
-  const select = $('session-group');
-  select.textContent = '';
-  const none = document.createElement('option');
-  none.value = '';
-  none.textContent = 'No group';
-  select.appendChild(none);
-  for (const group of state.groups) {
-    const option = document.createElement('option');
-    option.value = group.id;
-    option.textContent = group.name;
-    select.appendChild(option);
-  }
-  select.value = (session && state.assignments[session.id]) || '';
 }
 
 /* Temperature is either a number from the slider, or "auto": no temperature is
@@ -1583,7 +1639,6 @@ function bindEvents() {
   $('input').addEventListener('input', () => autoGrow($('input')));
 
   $('session-profile').addEventListener('change', onProfileChange);
-  $('session-group').addEventListener('change', onGroupChange);
   $('session-model').addEventListener('focus', onModelFieldFocus);
   $('session-model').addEventListener('click', onModelFieldClick);
   $('session-model').addEventListener('input', onModelFieldInput);

@@ -183,6 +183,37 @@ h3 { font-size: 14px; }
 .group-new { padding: 2px 4px; }
 .group-rename-input { flex: 1; min-width: 0; margin: 2px 4px; }
 
+/* The move-to-group menu, anchored under a chat row. */
+.move-menu {
+  position: absolute;
+  z-index: 20;
+  left: 6px;
+  right: 6px;
+  top: calc(100% + 2px);
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+}
+.move-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.move-item:hover { background: var(--raised); }
+.move-item.current { color: var(--accent); font-weight: 600; }
+.move-separator { height: 1px; margin: 4px 2px; background: var(--border); }
+
 .session { position: relative; display: flex; align-items: stretch; border-radius: 6px; }
 .session.current { background: var(--raised); }
 .session-open {
@@ -201,7 +232,7 @@ h3 { font-size: 14px; }
 
 /* Row buttons float over the row: hidden ones take no space at all, so the
  * title can use the full width. */
-.session-delete, .session-rename, .session-duplicate {
+.session-delete, .session-rename, .session-duplicate, .session-move {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -215,15 +246,18 @@ h3 { font-size: 14px; }
   opacity: 0;
   pointer-events: none;
 }
+.session-move { right: 73px; font-size: 12px; }
 .session-duplicate { right: 50px; font-size: 13px; }
 .session-rename { right: 27px; font-size: 13px; }
 .session-delete { right: 4px; }
 .session:hover .session-delete, .session-delete:focus-visible,
 .session:hover .session-rename, .session-rename:focus-visible,
-.session:hover .session-duplicate, .session-duplicate:focus-visible {
+.session:hover .session-duplicate, .session-duplicate:focus-visible,
+.session:hover .session-move, .session-move:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }
+.session-move:hover:not(:disabled) { color: var(--accent); }
 .session-duplicate:hover:not(:disabled) { color: var(--accent); }
 .session-delete:hover:not(:disabled) { color: var(--danger); }
 .session-rename:hover:not(:disabled) { color: var(--accent); }
@@ -236,8 +270,8 @@ h3 { font-size: 14px; }
 /* No hover (touch): the buttons cannot wait for it, so show them and keep the
  * title clear of them. */
 @media (hover: none) {
-  .session-delete, .session-rename, .session-duplicate { opacity: 1; pointer-events: auto; }
-  .session-open { padding-right: 78px; }
+  .session-delete, .session-rename, .session-duplicate, .session-move { opacity: 1; pointer-events: auto; }
+  .session-open { padding-right: 100px; }
 }
 .session.running .session-meta { color: var(--accent); }
 .session.running .session-title::after { content: " ●"; color: var(--accent); font-size: 0.7em; }

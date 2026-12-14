@@ -90,8 +90,8 @@ as it was. Only the id differs, so the two rows look alike in the list.
 Chats can be organised into **groups** (folders):
 
 - **New group** in the sidebar footer creates one; Enter saves, Escape cancels.
-- *Session settings → Group* moves the open chat into a group, or sets it back
-  to **No group**.
+- The **⇥** button on a chat row opens a menu: pick a group, **No group**, or
+  **New group…** — the last creates the group and puts that chat in it.
 - Click a group's header to fold or unfold it; the folded state is remembered in
   the browser. The **✎** and **×** buttons on the header rename or delete the
   group — deleting it leaves its chats ungrouped.
