@@ -169,7 +169,11 @@ says so, rather than presenting the fragment as a finished answer.
 
 Every message has a **Copy** button on hover: the answer copies its Markdown
 source, the question its text, and a reply still streaming copies what has
-arrived so far.
+arrived so far. Code blocks show their language and have a copy button too.
+
+On a narrow window the chat list and chat settings become drawers: **☰** opens
+the list, **⚙** opens settings, and **×** closes it. Picking a chat puts the
+list away.
 
 ## Security notes
 

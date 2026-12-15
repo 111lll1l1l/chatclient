@@ -24,8 +24,11 @@
 
     <main id="chat">
       <header id="chat-header">
+        <button id="toggle-sidebar" type="button" class="icon" title="Show or hide the chat list"
+                aria-label="Show or hide the chat list" aria-expanded="true">☰</button>
         <h2 id="chat-title" title="Double-click to rename"></h2>
-        <button id="toggle-panel" type="button" aria-expanded="true" aria-controls="panel">Session settings</button>
+        <button id="toggle-panel" type="button" class="icon" title="Chat settings"
+                aria-label="Chat settings" aria-expanded="true" aria-controls="panel">⚙</button>
       </header>
 
       <div id="messages" aria-live="polite"></div>
@@ -37,14 +40,19 @@
       </div>
 
       <form id="composer">
-        <textarea id="input" rows="1" placeholder="Send a message…  (Enter to send, Shift+Enter for a new line)"></textarea>
+        <textarea id="input" rows="1" placeholder="Message…"
+                  title="Enter to send, Shift+Enter for a new line"></textarea>
         <button id="send" type="submit" class="primary">Send</button>
         <button id="stop" type="button" hidden>Stop</button>
       </form>
     </main>
 
     <aside id="panel">
-      <h3>Session settings</h3>
+      <div class="panel-head">
+        <h3>Chat settings</h3>
+        <button id="close-panel" type="button" class="icon" title="Close chat settings"
+                aria-label="Close chat settings">×</button>
+      </div>
 
       <label for="session-profile">Profile</label>
       <select id="session-profile"></select>
@@ -94,15 +102,21 @@
     <ul id="profile-list"></ul>
 
     <form id="profile-form" autocomplete="off">
-      <h3 id="profile-form-title">Add a profile</h3>
-      <label for="profile-name">Name</label>
-      <input id="profile-name" required maxlength="80" placeholder="DeepSeek">
+      <h3 id="profile-form-title">New profile</h3>
+      <div class="field-row">
+        <div>
+          <label for="profile-name">Name</label>
+          <input id="profile-name" required maxlength="80" placeholder="DeepSeek">
+        </div>
+        <div>
+          <label for="profile-default-model">Default model</label>
+          <input id="profile-default-model" placeholder="deepseek-chat">
+        </div>
+      </div>
       <label for="profile-base-url">Base URL</label>
       <input id="profile-base-url" required placeholder="https://api.deepseek.com/v1">
       <label for="profile-api-key">API key</label>
       <input id="profile-api-key" type="password" placeholder="sk-…">
-      <label for="profile-default-model">Default model</label>
-      <input id="profile-default-model" placeholder="deepseek-chat">
 
       <div class="headers-field">
         <span class="field-title">Custom headers</span>

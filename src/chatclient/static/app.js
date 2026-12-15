@@ -124,6 +124,8 @@ async function openSession(id) {
   stickToBottom = true;
   renderAll();
   scrollToBottom(true);
+  // On a phone the list is a drawer: picking a chat puts it away.
+  if (isNarrow()) setSidebarClosed(true);
 }
 
 async function newChat() {
@@ -1216,12 +1218,19 @@ function messageCopyButton(getText) {
   return button;
 }
 
-function messageHead(label, getText) {
+function messageHead(label, getText, model = '') {
   const head = document.createElement('div');
   head.className = 'message-head';
   const name = document.createElement('span');
   name.textContent = label;
   head.append(name);
+  if (model) {
+    const chip = document.createElement('span');
+    chip.className = 'message-model';
+    chip.textContent = model;
+    chip.title = model;
+    head.append(chip);
+  }
   if (getText) head.append(messageCopyButton(getText));
   return head;
 }
@@ -1229,8 +1238,8 @@ function messageHead(label, getText) {
 function messageElement(message) {
   const el = document.createElement('article');
   el.className = `message ${message.role}`;
-  const label = message.role === 'user' ? 'You' : (message.model || 'Assistant');
-  el.append(messageHead(label, () => message.content));
+  const isUser = message.role === 'user';
+  el.append(messageHead(isUser ? 'You' : 'Assistant', () => message.content, isUser ? '' : message.model));
   if (message.role === 'assistant' && hasReasoning(message.reasoning)) {
     el.appendChild(reasoningElement(message.reasoning));
   }
@@ -1245,8 +1254,8 @@ function messageElement(message) {
 function appendLiveBubble(run) {
   const el = document.createElement('article');
   el.className = 'message assistant';
-  const label = (state.current && state.current.model) || 'Assistant';
-  const head = messageHead(label, () => run.text);
+  const model = (state.current && state.current.model) || '';
+  const head = messageHead('Assistant', () => run.text, model);
   const reasoning = reasoningElement(run.reasoning, { open: true, streaming: true });
   const body = document.createElement('div');
   body.className = 'message-body';
@@ -1273,6 +1282,18 @@ function renderMarkdown(el, text) {
   el.innerHTML = DOMPurify.sanitize(marked.parse(text, { breaks: true, gfm: true }));
   for (const code of el.querySelectorAll('pre code')) {
     hljs.highlightElement(code);
+    const pre = code.parentElement;
+
+    const language = [...code.classList]
+      .find((name) => name.startsWith('language-'))
+      ?.slice('language-'.length);
+    if (language && language !== 'plaintext') {
+      const label = document.createElement('span');
+      label.className = 'code-lang';
+      label.textContent = language;
+      pre.appendChild(label);
+    }
+
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'copy';
@@ -1286,7 +1307,7 @@ function renderMarkdown(el, text) {
       }
       setTimeout(() => { button.textContent = 'Copy'; }, 1200);
     });
-    code.parentElement.appendChild(button);
+    pre.appendChild(button);
   }
 }
 
@@ -1393,11 +1414,11 @@ function relativeTime(iso) {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return '';
   const seconds = Math.round((Date.now() - then) / 1000);
-  if (seconds < 60) return 'just now';
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
-  if (seconds < 86400 * 7) return `${Math.floor(seconds / 86400)} d ago`;
-  return new Date(iso).toLocaleDateString();
+  if (seconds < 60) return 'now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  if (seconds < 86400 * 7) return `${Math.floor(seconds / 86400)}d`;
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 function showError(message, { retry = false } = {}) {
@@ -1414,6 +1435,13 @@ function setPanelClosed(closed) {
   $('app').classList.toggle('panel-closed', closed);
   $('toggle-panel').setAttribute('aria-expanded', String(!closed));
 }
+
+function setSidebarClosed(closed) {
+  $('app').classList.toggle('sidebar-closed', closed);
+  $('toggle-sidebar').setAttribute('aria-expanded', String(!closed));
+}
+
+const isNarrow = () => window.innerWidth <= 900;
 
 /* ---------------------------------------------------------------------------
  * Settings: provider profiles
@@ -1535,7 +1563,7 @@ function collectHeaders() {
 function resetProfileForm() {
   state.editingProfileId = null;
   $('profile-form').reset();
-  $('profile-form-title').textContent = 'Add a profile';
+  $('profile-form-title').textContent = 'New profile';
   $('profile-api-key').placeholder = 'sk-…';
   $('profile-cancel').hidden = true;
   renderHeaderRows({});
@@ -1620,6 +1648,8 @@ function bindEvents() {
   $('close-settings').addEventListener('click', () => $('settings-dialog').close());
   $('chat-title').addEventListener('dblclick', startRename);
   $('toggle-panel').addEventListener('click', () => setPanelClosed(!$('app').classList.contains('panel-closed')));
+  $('toggle-sidebar').addEventListener('click', () => setSidebarClosed(!$('app').classList.contains('sidebar-closed')));
+  $('close-panel').addEventListener('click', () => setPanelClosed(true));
   $('dismiss-error').addEventListener('click', hideError);
   $('retry').addEventListener('click', () => send({ retry: true }));
   $('stop').addEventListener('click', stopCurrentRun);
@@ -1673,7 +1703,10 @@ function bindEvents() {
 
 async function init() {
   bindEvents();
-  if (window.innerWidth <= 900) setPanelClosed(true);
+  if (isNarrow()) {
+    setPanelClosed(true);
+    setSidebarClosed(true);
+  }
   try {
     await loadProfiles();
     await loadGroups();
