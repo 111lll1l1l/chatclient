@@ -161,7 +161,11 @@ growing. Press **Stop** in that chat to end it early and keep what arrived.
 
 While a reply streams, the list follows the bottom only if you are already
 there. Scroll up and it stays where you put it; scroll back down and it follows
-again.
+again. A floating **↓** jumps back to the newest message whenever you are not at
+the bottom.
+
+While a reply is being generated, the header shows a **Generating** marker and a
+blinking caret follows the text as it arrives.
 
 Switching chats never interrupts a reply: it keeps arriving in the background.
 If a provider ends a stream early, the partial reply is kept and an error banner

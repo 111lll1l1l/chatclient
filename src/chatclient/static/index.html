@@ -27,6 +27,7 @@
         <button id="toggle-sidebar" type="button" class="icon" title="Show or hide the chat list"
                 aria-label="Show or hide the chat list" aria-expanded="true">☰</button>
         <h2 id="chat-title" title="Double-click to rename"></h2>
+        <span id="streaming-badge" class="stream-badge" hidden>Generating</span>
         <button id="toggle-panel" type="button" class="icon" title="Chat settings"
                 aria-label="Chat settings" aria-expanded="true" aria-controls="panel">⚙</button>
       </header>
@@ -38,6 +39,9 @@
         <button id="retry" type="button" hidden>Retry</button>
         <button id="dismiss-error" type="button" aria-label="Dismiss">×</button>
       </div>
+
+      <button id="jump-bottom" type="button" class="jump" title="Jump to the latest message"
+              aria-label="Jump to the latest message" hidden>↓</button>
 
       <form id="composer">
         <textarea id="input" rows="1" placeholder="Message…"

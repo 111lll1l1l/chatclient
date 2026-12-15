@@ -536,7 +536,8 @@ function clearModels() {
 
 function formatWhen(iso) {
   const when = new Date(iso);
-  return Number.isNaN(when.getTime()) ? 'earlier' : when.toLocaleString();
+  if (Number.isNaN(when.getTime())) return 'earlier';
+  return when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 function applyModelList(profileId, entry) {
@@ -996,6 +997,7 @@ function updateComposer() {
   const running = Boolean(currentRun());
   $('send').hidden = running;
   $('stop').hidden = !running;
+  $('streaming-badge').hidden = !running;
   document.body.classList.toggle('streaming', running);
   renderPanel();
 }
@@ -1159,7 +1161,10 @@ function renderMessages() {
   box.textContent = '';
   const session = state.current;
   if (!session) {
-    box.appendChild(emptyState('Select a chat on the left, or start a new one.'));
+    box.appendChild(emptyState('No chat open', 'Pick a chat on the left, or start a new one.', {
+      label: 'New chat',
+      onClick: newChat
+    }));
     return;
   }
   for (const message of session.messages) box.appendChild(messageElement(message));
@@ -1171,11 +1176,17 @@ function renderMessages() {
     updateLiveBubble(run);
   }
 
-  if (!box.childElementCount) box.appendChild(emptyState('Send a message to begin.'));
+  if (!box.childElementCount) {
+    box.appendChild(emptyState('No messages yet', 'Send a message to begin.', {
+      label: 'Write a message',
+      onClick: () => $('input').focus()
+    }));
+  }
   // Rebuilding resets the scroll position: keep the reader where they were
   // unless they were following the bottom.
   if (wasStuck) scrollToBottom(true);
   else box.scrollTop = previousTop;
+  updateJump();
 }
 
 /* Whitespace-only thinking is no thinking at all: keep the block away. */
@@ -1259,9 +1270,11 @@ function appendLiveBubble(run) {
   const reasoning = reasoningElement(run.reasoning, { open: true, streaming: true });
   const body = document.createElement('div');
   body.className = 'message-body';
+  const caret = document.createElement('span');
+  caret.className = 'stream-caret';
   el.append(head, reasoning, body);
   $('messages').appendChild(el);
-  return { el, head, body, reasoning };
+  return { el, head, body, reasoning, caret };
 }
 
 function updateLiveBubble(run) {
@@ -1276,6 +1289,10 @@ function updateLiveBubble(run) {
     if (run.text) bubble.reasoning.open = false;
   }
   renderMarkdown(bubble.body, run.text);
+  if (!run.done) {
+    // Blinking caret at the end of what has arrived so far.
+    (bubble.body.lastElementChild || bubble.body).appendChild(bubble.caret);
+  }
 }
 
 function renderMarkdown(el, text) {
@@ -1379,11 +1396,23 @@ function onTemperatureAutoChange() {
   queuePatch('temperature', auto ? null : Number($('session-temperature').value));
 }
 
-function emptyState(text) {
-  const el = document.createElement('p');
-  el.className = 'empty';
-  el.textContent = text;
-  return el;
+function emptyState(title, text, action = null) {
+  const box = document.createElement('div');
+  box.className = 'empty';
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+  const line = document.createElement('p');
+  line.textContent = text;
+  box.append(heading, line);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'primary';
+    button.textContent = action.label;
+    button.addEventListener('click', action.onClick);
+    box.appendChild(button);
+  }
+  return box;
 }
 
 function scrollToBottom(force = false) {
@@ -1403,6 +1432,18 @@ function isNearBottom(box) {
 
 function updateStick() {
   stickToBottom = isNearBottom($('messages'));
+  updateJump();
+}
+
+/* The floating button offers the bottom back after the reader scrolled away. */
+function updateJump() {
+  $('jump-bottom').hidden = isNearBottom($('messages'));
+}
+
+function jumpToBottom() {
+  stickToBottom = true;
+  scrollToBottom(true);
+  updateJump();
 }
 
 function autoGrow(el) {
@@ -1653,7 +1694,7 @@ function bindEvents() {
   $('dismiss-error').addEventListener('click', hideError);
   $('retry').addEventListener('click', () => send({ retry: true }));
   $('stop').addEventListener('click', stopCurrentRun);
-  // Scrolling up during a reply stops the list from following the bottom.
+  $('jump-bottom').addEventListener('click', jumpToBottom);  // Scrolling up during a reply stops the list from following the bottom.
   $('messages').addEventListener('scroll', updateStick, { passive: true });
 
   $('composer').addEventListener('submit', (event) => {
