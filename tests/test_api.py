@@ -460,6 +460,32 @@ async def test_session_list_reports_unreadable_files(client: httpx.AsyncClient, 
     assert len(listed["warnings"]) == 1
 
 
+async def test_searching_all_sessions(client: httpx.AsyncClient, upstream: Upstream) -> None:
+    upstream.handler = lambda request: stream("a reply about tokens")
+    await add_profile(client)
+    session = await add_session(client, model="test-model")
+    await chat(client, session["id"], {"content": "Explain prompt caching"})
+
+    response = await client.get("/api/search", params={"q": "tokens"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["query"] == "tokens"
+    assert [hit["id"] for hit in data["sessions"]] == [session["id"]]
+    hit = data["sessions"][0]
+    assert hit["title_match"] is False
+    assert hit["matches"][0]["role"] == "assistant"
+    assert "tokens" in hit["matches"][0]["snippet"]
+
+    # The question text is searchable too.
+    assert [h["id"] for h in (await client.get("/api/search", params={"q": "caching"})).json()["sessions"]] == [
+        session["id"]
+    ]
+
+    # Nothing, and an empty query.
+    assert (await client.get("/api/search", params={"q": "zebra"})).json()["sessions"] == []
+    assert (await client.get("/api/search", params={"q": "  "})).json()["sessions"] == []
+
+
 async def test_groups_and_their_chats(client: httpx.AsyncClient) -> None:
     first = await add_session(client, model="m")
     second = await add_session(client, model="m")

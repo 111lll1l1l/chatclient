@@ -95,6 +95,18 @@ def make_title(content: str) -> str:
     return text
 
 
+def make_snippet(text: str, needle: str, width: int = 90) -> str:
+    """A one-line fragment of ``text`` around the first match of ``needle``."""
+    flat = " ".join(text.split())
+    index = flat.lower().find(needle.lower())
+    if index == -1:
+        return flat[:width] + ("…" if len(flat) > width else "")
+    start = max(0, index - width // 3)
+    end = min(len(flat), start + width)
+    start = max(0, end - width)
+    return ("…" if start > 0 else "") + flat[start:end] + ("…" if end < len(flat) else "")
+
+
 def _sort_time(value: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(value)
@@ -197,6 +209,46 @@ class SessionStore:
                 )
         summaries.sort(key=lambda summary: _sort_time(summary.updated_at), reverse=True)
         return summaries, warnings
+
+    def search(
+        self, query: str, *, limit: int = 50, matches_per_session: int = 3
+    ) -> list[dict[str, Any]]:
+        """Sessions whose title or messages contain ``query`` (case-insensitive).
+
+        Newest first, with a snippet for each matching message and a flag for a
+        title match. Unreadable files are skipped, like in :meth:`list`.
+        """
+        needle = query.strip()
+        if not needle:
+            return []
+        hits: list[dict[str, Any]] = []
+        if not self.directory.exists():
+            return []
+        for path in sorted(self.directory.glob("*.json")):
+            try:
+                session = self._read(path, path.stem)
+            except (SessionNotFound, CorruptSession):
+                continue
+            title_match = needle.lower() in session.title.lower()
+            matches: list[dict[str, str]] = []
+            for message in session.messages:
+                if needle.lower() in message.content.lower():
+                    matches.append({
+                        "role": message.role,
+                        "snippet": make_snippet(message.content, needle),
+                    })
+                    if len(matches) >= matches_per_session:
+                        break
+            if title_match or matches:
+                hits.append({
+                    "id": session.id,
+                    "title": session.title,
+                    "updated_at": session.updated_at,
+                    "title_match": title_match,
+                    "matches": matches,
+                })
+        hits.sort(key=lambda hit: _sort_time(hit["updated_at"]), reverse=True)
+        return hits[:limit]
 
     def update(self, session_id: str, **fields: Any) -> Session:
         """Change session settings. Unknown or protected fields are refused."""

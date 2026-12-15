@@ -323,6 +323,11 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
 
     # --- sessions ---
 
+    @app.get("/api/search")
+    async def search_sessions(q: str = "", limit: int = 50) -> dict[str, Any]:
+        limit = max(1, min(limit, 200))
+        return {"query": q, "sessions": sessions.search(q, limit=limit)}
+
     @app.get("/api/sessions")
     async def list_sessions() -> dict[str, Any]:
         summaries, warnings = sessions.list()

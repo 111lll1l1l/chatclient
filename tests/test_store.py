@@ -14,6 +14,7 @@ from chatclient.store import (
     Message,
     SessionNotFound,
     SessionStore,
+    make_snippet,
     make_title,
 )
 from chatclient.storage import now_iso
@@ -238,3 +239,82 @@ def test_no_temporary_files_are_left_behind(store: SessionStore) -> None:
 )
 def test_make_title(content: str, expected: str) -> None:
     assert make_title(content) == expected
+
+
+def test_make_snippet_centres_the_match() -> None:
+    text = "a" * 200 + " needle " + "b" * 200
+    snippet = make_snippet(text, "needle")
+    assert "needle" in snippet
+    assert snippet.startswith("…") and snippet.endswith("…")
+    assert len(snippet) <= 95
+
+
+def test_make_snippet_flattens_newlines() -> None:
+    assert make_snippet("one\ntwo three", "two") == "one two three"
+
+
+def test_make_snippet_without_a_match_truncates() -> None:
+    assert make_snippet("x" * 200, "absent") == "x" * 90 + "…"
+
+
+def _seed(store: SessionStore) -> tuple[str, str]:
+    first = store.create(model="m")
+    store.update(first.id, title="Caching notes")
+    store.append_message(first.id, Message(role="user", content="How does prompt caching work?", created_at=now_iso()))
+    second = store.create(model="m")
+    store.update(second.id, title="Unrelated")
+    store.append_message(second.id, Message(role="user", content="Tell me about SSE streams", created_at=now_iso()))
+    store.append_message(
+        second.id,
+        Message(role="assistant", content="SSE keeps one connection open.", created_at=now_iso(), model="m"),
+    )
+    return first.id, second.id
+
+
+def test_search_matches_titles_and_messages(store: SessionStore) -> None:
+    first, second = _seed(store)
+
+    title_hits = store.search("caching")
+    assert [hit["id"] for hit in title_hits] == [first]
+    assert title_hits[0]["title_match"] is True
+    # The question also mentions caching, so it comes with a snippet.
+    assert title_hits[0]["matches"][0]["role"] == "user"
+    assert "caching" in title_hits[0]["matches"][0]["snippet"].lower()
+
+    content_hits = store.search("sse")
+    assert [hit["id"] for hit in content_hits] == [second]
+    assert len(content_hits[0]["matches"]) == 2
+    assert content_hits[0]["title_match"] is False
+
+
+def test_search_is_case_insensitive(store: SessionStore) -> None:
+    _, second = _seed(store)
+    assert [hit["id"] for hit in store.search("sSe")] == [second]
+
+
+def test_search_without_a_query_returns_nothing(store: SessionStore) -> None:
+    _seed(store)
+    assert store.search("") == []
+    assert store.search("   ") == []
+
+
+def test_search_respects_the_limit(store: SessionStore) -> None:
+    for _ in range(5):
+        session = store.create()
+        store.append_message(session.id, Message(role="user", content="shared word", created_at=now_iso()))
+    assert len(store.search("shared")) == 5
+    assert len(store.search("shared", limit=2)) == 2
+
+
+def test_search_skips_unreadable_files(store: SessionStore) -> None:
+    _, second = _seed(store)
+    (store.directory / f"{'1' * 32}.json").write_text("{broken", encoding="utf-8")
+    assert [hit["id"] for hit in store.search("sse")] == [second]
+
+
+def test_search_counts_a_title_only_match(store: SessionStore) -> None:
+    session = store.create()
+    store.update(session.id, title="Deployment checklist")
+    hit = store.search("deployment")[0]
+    assert hit["title_match"] is True
+    assert hit["matches"] == []

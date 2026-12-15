@@ -11,6 +11,7 @@ const state = {
   groups: [],            // chat groups, in creation order
   assignments: {},       // session id -> group id
   collapsedGroups: loadCollapsedGroups(),
+  search: { query: '', hits: null, loading: false, error: null },
   warnings: [],
   current: null,         // the open session, as the server has it
   editingProfileId: null, // profile being edited in Settings, or null
@@ -181,6 +182,7 @@ async function deleteSession(id) {
       hideError();
     }
     await loadSessions();
+    if (state.search.query) await runSearch(state.search.query);
   } catch (err) {
     showError(err.message);
   }
@@ -1017,6 +1019,14 @@ function renderAll() {
 function renderSessions() {
   const list = $('session-list');
   list.textContent = '';
+
+  // While a query is active the sidebar shows matches instead of groups.
+  if (state.search.query) {
+    renderSearchResults(list);
+    showWarnings();
+    return;
+  }
+
   const byGroup = new Map(state.groups.map((group) => [group.id, []]));
   const ungrouped = [];
   for (const session of state.sessions) {
@@ -1030,11 +1040,132 @@ function renderSessions() {
   }
   if (ungrouped.length) list.appendChild(groupSection(null, 'Ungrouped', ungrouped));
 
+  showWarnings();
+}
+
+function showWarnings() {
   const warnings = $('warnings');
   warnings.hidden = state.warnings.length === 0;
   warnings.textContent = state.warnings.length
     ? `${state.warnings.length} session file(s) could not be read and are not listed.`
     : '';
+}
+
+/* ---------------------------------------------------------------------------
+ * Search
+ * ------------------------------------------------------------------------ */
+
+let searchTimer = null;
+
+function onSearchInput() {
+  clearTimeout(searchTimer);
+  const query = $('search').value.trim();
+  searchTimer = setTimeout(() => runSearch(query), 180);
+}
+
+async function runSearch(query) {
+  clearTimeout(searchTimer);
+  if (!query) {
+    state.search = { query: '', hits: null, loading: false, error: null };
+    renderSessions();
+    return;
+  }
+  state.search = { query, hits: null, loading: true, error: null };
+  renderSessions();
+  try {
+    const data = await api(`/api/search?q=${encodeURIComponent(query)}`);
+    // A newer query may have been typed while this one was in flight.
+    if ($('search').value.trim() !== query) return;
+    state.search = { query, hits: data.sessions || [], loading: false, error: null };
+  } catch (err) {
+    if ($('search').value.trim() !== query) return;
+    state.search = { query, hits: [], loading: false, error: err.message };
+  }
+  renderSessions();
+}
+
+function clearSearch() {
+  clearTimeout(searchTimer);
+  $('search').value = '';
+  state.search = { query: '', hits: null, loading: false, error: null };
+  renderSessions();
+}
+
+function searchHint(text) {
+  const item = document.createElement('li');
+  item.className = 'search-empty';
+  item.textContent = text;
+  return item;
+}
+
+/* Adds text with every occurrence of the query wrapped in <mark>. */
+function appendHighlighted(el, text, query) {
+  const needle = query.toLowerCase();
+  const lower = text.toLowerCase();
+  let index = 0;
+  for (;;) {
+    const found = lower.indexOf(needle, index);
+    if (found === -1) {
+      el.appendChild(document.createTextNode(text.slice(index)));
+      return;
+    }
+    if (found > index) el.appendChild(document.createTextNode(text.slice(index, found)));
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(found, found + needle.length);
+    el.appendChild(mark);
+    index = found + needle.length;
+  }
+}
+
+function renderSearchResults(list) {
+  const { query, hits, loading, error } = state.search;
+  if (loading) {
+    list.appendChild(searchHint('Searching…'));
+    return;
+  }
+  if (error) {
+    list.appendChild(searchHint(error));
+    return;
+  }
+  if (!hits.length) {
+    list.appendChild(searchHint(`No chats match “${query}”.`));
+    return;
+  }
+  for (const hit of hits) {
+    const item = document.createElement('li');
+    item.className = 'search-hit';
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'search-open';
+
+    const titleRow = document.createElement('span');
+    titleRow.className = 'search-title';
+    const title = document.createElement('span');
+    title.className = 'search-hit-title';
+    appendHighlighted(title, hit.title, query);
+    const count = document.createElement('span');
+    count.className = 'search-count';
+    count.textContent = hit.matches.length ? `${hit.matches.length}` : 'title';
+    titleRow.append(title, count);
+
+    open.appendChild(titleRow);
+    for (const match of hit.matches) {
+      const line = document.createElement('span');
+      line.className = 'search-snippet';
+      const role = document.createElement('span');
+      role.className = 'search-role';
+      role.textContent = match.role === 'user' ? 'You' : 'AI';
+      const text = document.createElement('span');
+      appendHighlighted(text, match.snippet, query);
+      line.append(role, text);
+      open.appendChild(line);
+    }
+
+    open.addEventListener('click', () => openSession(hit.id));
+    item.appendChild(open);
+    list.appendChild(item);
+  }
 }
 
 /* A group header with its chats, or the ungrouped section (group === null). */
@@ -1686,6 +1817,21 @@ function bindEvents() {
   $('new-chat').addEventListener('click', newChat);
   $('new-group').addEventListener('click', startNewGroup);
   $('open-settings').addEventListener('click', () => openSettings());
+  $('search').addEventListener('input', onSearchInput);
+  $('search').addEventListener('search', onSearchInput);
+  $('search').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      clearSearch();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      $('search').focus();
+      $('search').select();
+    }
+  });
   $('close-settings').addEventListener('click', () => $('settings-dialog').close());
   $('chat-title').addEventListener('dblclick', startRename);
   $('toggle-panel').addEventListener('click', () => setPanelClosed(!$('app').classList.contains('panel-closed')));

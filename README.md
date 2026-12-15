@@ -98,6 +98,12 @@ Chats can be organised into **groups** (folders):
 - Chats outside any group appear under **Ungrouped**, which folds and unfolds
   like a group (and remembers it in the browser too).
 
+**Search** sits at the top of the sidebar (or press <kbd>Ctrl</kbd>+<kbd>K</kbd>).
+It looks through every chat's title and messages, case-insensitively, and shows
+the matching chats with highlighted snippets: the role next to each snippet, and
+a count of matching messages (or `title` when only the name matched). Clicking a
+result opens that chat; **Escape** clears the search and brings the groups back.
+
 **New chat** starts from the chat you are looking at: the same provider, model,
 system prompt, temperature and thinking level, with an empty conversation. With
 no chat open it uses the active profile and its default model.
