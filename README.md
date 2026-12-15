@@ -93,8 +93,9 @@ Chats can be organised into **groups** (folders):
 - The **⇥** button on a chat row opens a menu: pick a group, **No group**, or
   **New group…** — the last creates the group and puts that chat in it.
 - Click a group's header to fold or unfold it; the folded state is remembered in
-  the browser. The **✎** and **×** buttons on the header rename or delete the
-  group — deleting it leaves its chats ungrouped.
+  the browser. The **+** button on the header starts a new chat directly in that
+  group; **✎** renames the group; **×** deletes it — deleting it leaves its
+  chats ungrouped.
 - Chats outside any group appear under **Ungrouped**, which folds and unfolds
   like a group (and remembers it in the browser too).
 

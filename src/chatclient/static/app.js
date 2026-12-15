@@ -129,7 +129,7 @@ async function openSession(id) {
   if (isNarrow()) setSidebarClosed(true);
 }
 
-async function newChat() {
+async function newChat(groupId = null) {
   // A new chat starts from the one on screen: same provider, model, system
   // prompt, temperature and thinking level, but with no messages.
   const source = state.current;
@@ -149,6 +149,10 @@ async function newChat() {
     : { profile_id: profile.id, model: profile.default_model };
   try {
     state.current = await api('/api/sessions', { method: 'POST', body });
+    if (groupId) {
+      await api(`/api/sessions/${state.current.id}/group`, { method: 'PUT', body: { group_id: groupId } });
+      state.assignments[state.current.id] = groupId;
+    }
     clearPending();
     hideError();
     await loadSessions();
@@ -1213,6 +1217,14 @@ function groupSection(group, label, sessions) {
   head.appendChild(toggle);
 
   if (group) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'group-add';
+    add.textContent = '+';
+    add.title = 'New chat in this group';
+    add.setAttribute('aria-label', `New chat in group ${group.name}`);
+    add.addEventListener('click', () => newChat(group.id));
+
     const rename = document.createElement('button');
     rename.type = 'button';
     rename.className = 'group-rename';
@@ -1229,7 +1241,7 @@ function groupSection(group, label, sessions) {
     remove.setAttribute('aria-label', `Delete group ${group.name}`);
     remove.addEventListener('click', () => deleteGroup(group));
 
-    head.append(rename, remove);
+    head.append(add, rename, remove);
   }
 
   const items = document.createElement('ul');
@@ -1305,7 +1317,7 @@ function renderMessages() {
   if (!session) {
     box.appendChild(emptyState('No chat open', 'Pick a chat on the left, or start a new one.', {
       label: 'New chat',
-      onClick: newChat
+      onClick: () => newChat()
     }));
     return;
   }
@@ -1825,8 +1837,8 @@ async function deleteProfile(profile) {
  * ------------------------------------------------------------------------ */
 
 function bindEvents() {
-  $('new-chat').addEventListener('click', newChat);
-  $('new-group').addEventListener('click', startNewGroup);
+  $('new-chat').addEventListener('click', () => newChat());
+  $('new-group').addEventListener('click', () => startNewGroup());
   $('open-settings').addEventListener('click', () => openSettings());
   $('search').addEventListener('input', onSearchInput);
   $('search').addEventListener('keydown', (event) => {

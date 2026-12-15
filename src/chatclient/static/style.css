@@ -220,7 +220,7 @@ h3 { font-size: 14px; }
   background: transparent;
   border: 0;
   border-radius: 6px;
-  padding: 4px 48px 4px 6px;
+  padding: 4px 64px 4px 6px;
   color: var(--muted);
   font-size: 12px;
   text-transform: uppercase;
@@ -230,7 +230,7 @@ h3 { font-size: 14px; }
 .group-caret { width: 10px; font-size: 10px; flex-shrink: 0; }
 .group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-count { font-size: 11px; opacity: 0.7; }
-.group-rename, .group-delete {
+.group-rename, .group-delete, .group-add {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -241,13 +241,16 @@ h3 { font-size: 14px; }
   opacity: 0;
   pointer-events: none;
 }
+.group-add { right: 38px; padding: 1px 6px; font-size: 15px; line-height: 1.1; }
 .group-rename { right: 20px; padding: 1px 5px; font-size: 12px; }
 .group-delete { right: 2px; padding: 1px 5px; font-size: 14px; }
+.group-head:hover .group-add, .group-add:focus-visible,
 .group-head:hover .group-rename, .group-rename:focus-visible,
 .group-head:hover .group-delete, .group-delete:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }
+.group-add:hover:not(:disabled) { color: var(--accent); }
 .group-rename:hover:not(:disabled) { color: var(--accent); }
 .group-delete:hover:not(:disabled) { color: var(--danger); }
 .group-sessions { list-style: none; margin: 0; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
