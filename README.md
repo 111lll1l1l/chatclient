@@ -102,7 +102,8 @@ Chats can be organised into **groups** (folders):
 It looks through every chat's title and messages, case-insensitively, and shows
 the matching chats with highlighted snippets: the role next to each snippet, and
 a count of matching messages (or `title` when only the name matched). Clicking a
-result opens that chat; **Escape** clears the search and brings the groups back.
+result opens that chat; the **×** in the box or **Escape** clears the search and
+brings the groups back.
 
 **New chat** starts from the chat you are looking at: the same provider, model,
 system prompt, temperature and thinking level, with an empty conversation. With

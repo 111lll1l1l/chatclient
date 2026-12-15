@@ -145,8 +145,28 @@ h3 { font-size: 14px; }
 .sidebar-foot button { flex: 1; }
 #warnings { padding: 0 12px; }
 
-.sidebar-search { padding: 8px 10px; border-bottom: 1px solid var(--border); }
-.sidebar-search input { width: 100%; padding: 6px 9px; }
+.sidebar-search { position: relative; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.sidebar-search input { width: 100%; padding: 6px 30px 6px 9px; }
+.search-clear {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+.search-clear:hover:not(:disabled) { background: var(--raised); color: var(--text); }
+.search-clear[hidden] { display: none; }
 
 /* ---------- search results ---------- */
 

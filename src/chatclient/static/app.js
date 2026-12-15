@@ -1057,8 +1057,13 @@ function showWarnings() {
 
 let searchTimer = null;
 
+function syncSearchClear() {
+  $('clear-search').hidden = $('search').value.length === 0;
+}
+
 function onSearchInput() {
   clearTimeout(searchTimer);
+  syncSearchClear();
   const query = $('search').value.trim();
   searchTimer = setTimeout(() => runSearch(query), 180);
 }
@@ -1087,8 +1092,14 @@ async function runSearch(query) {
 function clearSearch() {
   clearTimeout(searchTimer);
   $('search').value = '';
+  syncSearchClear();
   state.search = { query: '', hits: null, loading: false, error: null };
   renderSessions();
+}
+
+function clearSearchAndFocus() {
+  clearSearch();
+  $('search').focus();
 }
 
 function searchHint(text) {
@@ -1818,13 +1829,13 @@ function bindEvents() {
   $('new-group').addEventListener('click', startNewGroup);
   $('open-settings').addEventListener('click', () => openSettings());
   $('search').addEventListener('input', onSearchInput);
-  $('search').addEventListener('search', onSearchInput);
   $('search').addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.stopPropagation();
       clearSearch();
     }
   });
+  $('clear-search').addEventListener('click', clearSearchAndFocus);
   document.addEventListener('keydown', (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
