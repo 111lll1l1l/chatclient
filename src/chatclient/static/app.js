@@ -336,13 +336,19 @@ function updateSelectionBar() {
 
   const select = $('selection-group');
   select.textContent = '';
+  // Shown as the closed select's hint, but not offered as a choice.
+  const placeholder = document.createElement('option');
+  placeholder.value = '';
+  placeholder.textContent = 'Move to…';
+  placeholder.disabled = true;
+  placeholder.hidden = true;
+  select.appendChild(placeholder);
   const add = (value, label) => {
     const option = document.createElement('option');
     option.value = value;
     option.textContent = label;
     select.appendChild(option);
   };
-  add('', 'Move to…');
   add('__none__', 'No group');
   for (const group of state.groups) add(group.id, group.name);
   add('__new__', 'New group…');
