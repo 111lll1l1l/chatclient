@@ -50,6 +50,10 @@ Open **Settings**, add a profile and save it:
 The base URL must include `/v1` when the provider requires it. Local providers
 such as Ollama (`http://localhost:11434/v1`) work without an API key.
 
+The Settings dialog keeps its title and close button in place while the profile
+list scrolls; the form below scrolls on its own only when the window is too
+short. Click outside the dialog, press Escape, or use its **×** to close it.
+
 A profile can send **custom headers** with every request. In *Settings*, add a
 name/value row; a value may contain `{session_id}`, which becomes that chat's
 session id. Nothing is sent for other profiles.

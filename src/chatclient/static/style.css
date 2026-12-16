@@ -659,17 +659,37 @@ button.icon:hover:not(:disabled) { background: var(--raised); border-color: var(
 dialog {
   width: min(560px, 92vw);
   max-height: 90vh;
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 16px;
+  padding: 0;
 }
+/* A column: the header stays put, the profile list scrolls (the form scrolls
+ * too only if the window is too short for it). */
+dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: var(--overlay); }
-.dialog-head { display: flex; align-items: center; justify-content: space-between; }
+.dialog-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 6px;
+}
 .dialog-head button { border: 0; background: transparent; font-size: 18px; }
-#profile-list { list-style: none; margin: 10px 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#settings-hint { flex-shrink: 0; margin: 0; padding: 0 16px 6px; }
+#profile-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 8px 16px 10px;
+  padding: 0 2px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 #profile-list li {
   display: flex;
   align-items: center;
@@ -683,7 +703,16 @@ dialog::backdrop { background: var(--overlay); }
 #profile-list .profile-info span { overflow-wrap: anywhere; }
 .profile-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .profile-actions button { padding: 3px 9px; font-size: 13px; }
-#profile-form { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border); padding-top: 12px; }
+#profile-form {
+  flex: 0 0 auto;
+  max-height: 62vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-top: 1px solid var(--border);
+  padding: 12px 16px 0;
+}
 #profile-form label { font-size: 13px; color: var(--muted); margin-top: 5px; }
 .field-row { display: flex; gap: 10px; }
 .field-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -707,11 +736,11 @@ label.checkbox code, .headers-field code { font-size: 12px; background: var(--ra
 #add-header.small { align-self: flex-start; margin-top: 8px; padding: 3px 9px; font-size: 13px; }
 .dialog-actions {
   position: sticky;
-  bottom: -16px;
+  bottom: 0;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin: 12px -16px -16px;
+  margin: 12px -16px 0;
   padding: 10px 16px 14px;
   background: var(--panel);
   border-top: 1px solid var(--border);

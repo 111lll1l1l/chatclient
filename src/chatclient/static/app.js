@@ -2085,6 +2085,10 @@ function bindEvents() {
     }
   });
   $('close-settings').addEventListener('click', () => $('settings-dialog').close());
+  // Clicking the dimmed area outside the dialog closes it too.
+  $('settings-dialog').addEventListener('click', (event) => {
+    if (event.target === $('settings-dialog')) $('settings-dialog').close();
+  });
   $('chat-title').addEventListener('dblclick', startRename);
   $('toggle-panel').addEventListener('click', () => setPanelClosed(!$('app').classList.contains('panel-closed')));
   $('toggle-sidebar').addEventListener('click', () => setSidebarClosed(!$('app').classList.contains('sidebar-closed')));
