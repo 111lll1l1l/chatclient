@@ -72,3 +72,17 @@ move menu, drawer on narrow windows) stays.
   reset; distinct selected/open styling; empty states; phone scrim and close.
 - `uv run pytest -q` stays green (server untouched).
 - Screenshots of the sidebar states reviewed.
+
+## Follow-up: group sort toggle
+
+Added after the approved pass, at the user's request:
+
+- A **⇅** button in the sidebar footer (shown when groups exist, `aria-pressed`
+  reflects the mode, remembered in `localStorage`) toggles between creation order
+  and sorting groups by the update time of each group's latest chat, newest
+  first. Empty groups go last, ties keep creation order, and Ungrouped stays at
+  the bottom.
+- While fixing that, the storage-key constants used to seed `state` were moved
+  above it: they had been declared below `state`, so the initial read of the
+  saved collapsed groups (and now the sort preference) hit the temporal dead zone
+  and silently fell back to the default. Folded groups now survive a reload too.

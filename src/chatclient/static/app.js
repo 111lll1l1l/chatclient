@@ -4,6 +4,11 @@
  * State
  * ------------------------------------------------------------------------ */
 
+/* Browser-side sidebar preferences, kept in localStorage. Declared before
+ * `state` because its initial reads happen when the state object is built. */
+const COLLAPSED_GROUPS_KEY = 'chatclient.collapsedGroups';
+const SORT_GROUPS_KEY = 'chatclient.sortGroupsByActivity';
+
 const state = {
   profiles: [],
   activeProfileId: null,
@@ -11,6 +16,7 @@ const state = {
   groups: [],            // chat groups, in creation order
   assignments: {},       // session id -> group id
   collapsedGroups: loadCollapsedGroups(),
+  sortGroupsByActivity: loadSortGroupsByActivity(),
   search: { query: '', hits: null, loading: false, error: null },
   selecting: false,      // sidebar multi-select mode
   selected: new Set(),   // session ids picked in that mode
@@ -47,8 +53,6 @@ const profileById = (id) => state.profiles.find((p) => p.id === id) || null;
 const sessionProfile = (session) => (session && profileById(session.profile_id)) || activeProfile();
 
 /* Which groups are folded shut belongs to this browser, not the server. */
-const COLLAPSED_GROUPS_KEY = 'chatclient.collapsedGroups';
-
 function loadCollapsedGroups() {
   try {
     return new Set(JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) || '[]'));
@@ -61,6 +65,22 @@ function saveCollapsedGroups() {
   try {
     localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...state.collapsedGroups]));
   } catch { /* a private window may refuse storage; folding still works for the session */ }
+}
+
+/* Whether groups are listed by newest chat activity rather than creation order. */
+function loadSortGroupsByActivity() {
+  try {
+    return localStorage.getItem(SORT_GROUPS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveSortGroupsByActivity() {
+  try {
+    if (state.sortGroupsByActivity) localStorage.setItem(SORT_GROUPS_KEY, '1');
+    else localStorage.removeItem(SORT_GROUPS_KEY);
+  } catch { /* storage may be unavailable; the choice still holds for this visit */ }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1255,6 +1275,7 @@ function renderSessions() {
     renderSearchResults(list);
     showWarnings();
     $('toggle-all-groups').hidden = true;
+    $('sort-groups').hidden = true;
     updateSelectionBar();
     return;
   }
@@ -1267,7 +1288,7 @@ function renderSessions() {
     else ungrouped.push(session);
   }
 
-  for (const group of state.groups) {
+  for (const group of orderedGroups(byGroup)) {
     list.appendChild(groupSection(group, group.name, byGroup.get(group.id)));
   }
   if (ungrouped.length) list.appendChild(groupSection(null, 'Ungrouped', ungrouped));
@@ -1275,7 +1296,49 @@ function renderSessions() {
 
   showWarnings();
   syncToggleAllGroups();
+  syncSortGroups();
   updateSelectionBar();
+}
+
+/* The groups in the order they are listed. By default: creation order. With
+ * sorting by activity: the group whose newest chat changed most recently
+ * comes first, empty groups go last, and creation order breaks ties. */
+function orderedGroups(byGroup) {
+  if (!state.sortGroupsByActivity) return state.groups;
+  const created = new Map(state.groups.map((group, index) => [group.id, index]));
+  const newest = (group) => {
+    let time = -Infinity;
+    for (const session of byGroup.get(group.id) || []) {
+      const when = Date.parse(session.updated_at);
+      if (!Number.isNaN(when) && when > time) time = when;
+    }
+    return time;
+  };
+  return [...state.groups].sort((a, b) => {
+    const timeA = newest(a);
+    const timeB = newest(b);
+    const emptyA = timeA === -Infinity;
+    const emptyB = timeB === -Infinity;
+    if (emptyA !== emptyB) return emptyA ? 1 : -1;
+    if (!emptyA && timeA !== timeB) return timeB - timeA;
+    return created.get(a.id) - created.get(b.id);
+  });
+}
+
+function syncSortGroups() {
+  const button = $('sort-groups');
+  button.hidden = state.groups.length === 0;
+  button.setAttribute('aria-pressed', String(state.sortGroupsByActivity));
+  button.setAttribute('aria-label', 'Sort groups by latest chat activity');
+  button.title = state.sortGroupsByActivity
+    ? 'Sorted by latest activity — click for creation order'
+    : 'Sort groups by latest activity';
+}
+
+function toggleSortGroups() {
+  state.sortGroupsByActivity = !state.sortGroupsByActivity;
+  saveSortGroupsByActivity();
+  renderSessions();
 }
 
 /* The sidebar when there is nothing in it at all. */
@@ -2238,6 +2301,7 @@ async function deleteProfile(profile) {
 function bindEvents() {
   $('new-chat').addEventListener('click', () => newChat());
   $('new-group').addEventListener('click', () => startNewGroup());
+  $('sort-groups').addEventListener('click', toggleSortGroups);
   $('select-mode').addEventListener('click', () => setSelecting(!state.selecting));
   $('toggle-all-groups').addEventListener('click', toggleAllGroups);
   $('selection-cancel').addEventListener('click', exitSelection);
