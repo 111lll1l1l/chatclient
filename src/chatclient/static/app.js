@@ -825,6 +825,8 @@ async function send({ retry = false } = {}) {
     aborted: false,
     stopped: false,     // the reader pressed Stop (or deleted the chat)
     done: false,        // the server reported a completed reply
+    textStarted: false, // the answer has begun; the thinking folds once here
+    reasoningOpen: null, // null until the reader opens or closes the thinking
     retry,
     content,
     bubble: null,       // the live bubble, while this chat is on screen
@@ -1421,7 +1423,15 @@ function appendLiveBubble(run) {
   el.className = 'message assistant';
   const model = (state.current && state.current.model) || '';
   const head = messageHead('Assistant', () => run.text, model);
-  const reasoning = reasoningElement(run.reasoning, { open: true, streaming: true });
+  // Open while the reply is only thinking; folded once the answer starts, and
+  // whatever the reader chooses afterwards is left alone.
+  const open = run.reasoningOpen ?? !run.textStarted;
+  const reasoning = reasoningElement(run.reasoning, { open, streaming: true });
+  // Record only the reader's own clicks. A `toggle` listener would also catch
+  // the programmatic fold below (and the queued event of the initial open).
+  reasoning.querySelector('summary').addEventListener('click', () => {
+    setTimeout(() => { run.reasoningOpen = reasoning.open; }, 0);
+  });
   const body = document.createElement('div');
   body.className = 'message-body';
   const caret = document.createElement('span');
@@ -1438,9 +1448,12 @@ function updateLiveBubble(run) {
   bubble.reasoning.hidden = !thinking;
   if (thinking) {
     bubble.reasoning.querySelector('.reasoning-text').textContent = run.reasoning;
-    // Keep the thinking visible while it is all there is; fold it once the
-    // answer itself starts.
-    if (run.text) bubble.reasoning.open = false;
+    // Fold the thinking once, when the answer starts; never force it shut
+    // again, so the reader can open it while the reply is still arriving.
+    if (run.text && !run.textStarted) {
+      run.textStarted = true;
+      if (run.reasoningOpen === null) bubble.reasoning.open = false;
+    }
   }
   renderMarkdown(bubble.body, run.text);
   if (!run.done) {
@@ -1450,7 +1463,7 @@ function updateLiveBubble(run) {
 }
 
 function renderMarkdown(el, text) {
-  el.innerHTML = DOMPurify.sanitize(marked.parse(text, { breaks: true, gfm: true }));
+  el.innerHTML = DOMPurify.sanitize(marked.parse(normalizeMath(text), { breaks: true, gfm: true }));
   for (const code of el.querySelectorAll('pre code')) {
     hljs.highlightElement(code);
     const pre = code.parentElement;
@@ -1480,6 +1493,65 @@ function renderMarkdown(el, text) {
     });
     pre.appendChild(button);
   }
+  renderMath(el);
+}
+
+/* Formulas written as $…$, $$…$$, \(…\) or \[…\] become KaTeX; code is left alone. */
+function renderMath(el) {
+  if (typeof window.renderMathInElement !== 'function') return;
+  window.renderMathInElement(el, {
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '\\[', right: '\\]', display: true },
+      { left: '\\(', right: '\\)', display: false },
+      { left: '$', right: '$', display: false }
+    ],
+    ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
+    throwOnError: false,
+    errorColor: 'inherit'
+  });
+}
+
+/* Marked eats backslash escapes, so \(…\) and \[…\] would reach KaTeX without
+ * their backslashes. Rewrite them to dollar delimiters before parsing, skipping
+ * fenced blocks and inline code. Multi-line display formulas are flattened so
+ * the Markdown line breaks cannot split them. */
+function normalizeMath(text) {
+  const chunks = [];
+  let current = [];
+  let inFence = false;
+  for (const line of text.split('\n')) {
+    const trimmed = line.trimStart();
+    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+      if (inFence) {
+        current.push(line);
+        chunks.push({ text: current.join('\n'), code: true });
+        current = [];
+        inFence = false;
+      } else {
+        chunks.push({ text: current.join('\n'), code: false });
+        current = [line];
+        inFence = true;
+      }
+      continue;
+    }
+    current.push(line);
+  }
+  chunks.push({ text: current.join('\n'), code: inFence });
+  return chunks.map((chunk) => (chunk.code ? chunk.text : mathChunk(chunk.text))).join('\n');
+}
+
+function mathChunk(text) {
+  const codes = [];
+  const protectedText = text.replace(/(`+)([^`]*?)\1/g, (match) => {
+    codes.push(match);
+    return `\u0000${codes.length - 1}\u0000`;
+  });
+  const withMath = protectedText
+    .replace(/\\\[([\s\S]*?)\\\]/g, (_, body) => `$$${body.replace(/\s*\n\s*/g, ' ')}$$`)
+    .replace(/\\\(([\s\S]*?)\\\)/g, (_, body) => `$${body.replace(/\s*\n\s*/g, ' ')}$`)
+    .replace(/\$\$([\s\S]*?)\$\$/g, (_, body) => `$$${body.replace(/\s*\n\s*/g, ' ')}$$`);
+  return withMath.replace(/\u0000(\d+)\u0000/g, (_, index) => codes[Number(index)]);
 }
 
 function renderPanel() {

@@ -727,5 +727,14 @@ async def test_ui_and_static_files_are_served(client: httpx.AsyncClient) -> None
     assert 'id="rename-chat"' not in index.text
     for path in ("/static/app.js", "/static/style.css", "/static/vendor/marked.min.js"):
         assert (await client.get(path)).status_code == 200, path
+    # KaTeX is vendored with its stylesheet and fonts, so formulas render offline.
+    for path in (
+        "/static/vendor/katex.min.js",
+        "/static/vendor/auto-render.min.js",
+        "/static/vendor/katex.min.css",
+        "/static/vendor/fonts/KaTeX_Main-Regular.woff2",
+    ):
+        assert (await client.get(path)).status_code == 200, path
+    assert "/static/vendor/katex.min.js" in index.text
     # The browser asks for this on its own; answering keeps the console clean.
     assert (await client.get("/favicon.ico")).status_code == 204

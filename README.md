@@ -183,6 +183,11 @@ Every message has a **Copy** button on hover: the answer copies its Markdown
 source, the question its text, and a reply still streaming copies what has
 arrived so far. Code blocks show their language and have a copy button too.
 
+Formulas are rendered with KaTeX from `$…$`, `$$…$$`, `\(…\)` and `\[…\]`
+delimiters; code blocks are left as written. The Reasoning block opens while the
+model thinks and folds once the answer starts — click it at any time, including
+while the answer is still arriving, and it stays the way you set it.
+
 On a narrow window the chat list and chat settings become drawers: **☰** opens
 the list, **⚙** opens settings, and **×** closes it. Picking a chat puts the
 list away.

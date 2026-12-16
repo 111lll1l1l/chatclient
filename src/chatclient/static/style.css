@@ -560,6 +560,9 @@ button.icon:hover:not(:disabled) { background: var(--raised); border-color: var(
   border-radius: 4px;
   background: var(--panel);
 }
+/* KaTeX: give wide display formulas their own horizontal scroll. */
+.message-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+.message-body .katex { font-size: 1.05em; }
 .message-body blockquote { margin: 0.5em 0; padding-left: 12px; border-left: 3px solid var(--border); color: var(--muted); }
 .code-lang {
   position: absolute;
