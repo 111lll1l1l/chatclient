@@ -480,7 +480,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   white-space: nowrap;
   cursor: text;
 }
-.title-input { flex: 1; min-width: 0; max-width: 560px; }
+.title-input { flex: 1; min-width: 0; }
 
 button.icon {
   width: 32px;
