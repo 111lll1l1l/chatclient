@@ -12,6 +12,8 @@ const state = {
   assignments: {},       // session id -> group id
   collapsedGroups: loadCollapsedGroups(),
   search: { query: '', hits: null, loading: false, error: null },
+  selecting: false,      // sidebar multi-select mode
+  selected: new Set(),   // session ids picked in that mode
   warnings: [],
   current: null,         // the open session, as the server has it
   editingProfileId: null, // profile being edited in Settings, or null
@@ -228,9 +230,10 @@ function toggleGroup(groupId) {
   renderSessions();
 }
 
-/* Create a group from the sidebar; when started from a chat's move menu, that
- * chat joins the new group. */
-function startNewGroup(pendingSessionId = null) {
+/* Create a group from the sidebar; when started from a chat's move menu or the
+ * selection bar, the pending chat(s) join the new group. */
+function startNewGroup(pending = null) {
+  const pendingIds = Array.isArray(pending) ? pending : (pending ? [pending] : []);
   if ($('session-list').querySelector('.group-new input')) return;
   const item = document.createElement('li');
   item.className = 'group-new';
@@ -253,11 +256,12 @@ function startNewGroup(pendingSessionId = null) {
     try {
       await api('/api/groups', { method: 'POST', body: { name: value } });
       await loadGroups();
-      if (pendingSessionId) {
+      if (pendingIds.length) {
         const created = state.groups.find((group) => !before.has(group.id));
-        if (created) await assignSession(pendingSessionId, created.id);
+        if (created) await assignSelected(pendingIds, created.id, { keepSelection: true });
       }
-      renderAll();
+      if (state.selecting && pendingIds.length) exitSelection();
+      else renderAll();
     } catch (err) {
       showError(err.message);
     }
@@ -267,6 +271,119 @@ function startNewGroup(pendingSessionId = null) {
     if (event.key === 'Escape') finish(false);
   });
   input.addEventListener('blur', () => finish(true));
+}
+
+/* ---------------------------------------------------------------------------
+ * Selecting several chats at once
+ * ------------------------------------------------------------------------ */
+
+function setSelecting(on) {
+  closeMoveMenu();
+  state.selecting = on;
+  state.selected = new Set();
+  $('select-mode').textContent = on ? 'Done' : 'Select';
+  $('select-mode').classList.toggle('active', on);
+  renderAll();
+}
+
+function exitSelection() {
+  state.selecting = false;
+  state.selected = new Set();
+  $('select-mode').textContent = 'Select';
+  $('select-mode').classList.remove('active');
+  renderAll();
+}
+
+function toggleSelect(sessionId) {
+  if (state.selected.has(sessionId)) state.selected.delete(sessionId);
+  else state.selected.add(sessionId);
+  renderSessions();
+}
+
+/* The bar's group picker: apply the choice and leave selection mode. */
+function updateSelectionBar() {
+  const bar = $('selection-bar');
+  bar.hidden = !state.selecting;
+  if (!state.selecting) return;
+  const count = state.selected.size;
+  $('selection-count').textContent = count === 1 ? '1 selected' : `${count} selected`;
+
+  const select = $('selection-group');
+  select.textContent = '';
+  const add = (value, label) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  };
+  add('', 'Move to…');
+  add('__none__', 'No group');
+  for (const group of state.groups) add(group.id, group.name);
+  add('__new__', 'New group…');
+  select.value = '';
+  select.disabled = count === 0;
+  $('selection-delete').disabled = count === 0;
+  $('selection-cancel').disabled = false;
+}
+
+async function assignSelected(ids, groupId, { keepSelection = false } = {}) {
+  try {
+    await api('/api/sessions/bulk/group', { method: 'POST', body: { ids, group_id: groupId } });
+    for (const id of ids) {
+      if (groupId) state.assignments[id] = groupId;
+      else delete state.assignments[id];
+    }
+    if (!keepSelection) exitSelection();
+    else renderSessions();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+function onSelectionGroupChange() {
+  const value = $('selection-group').value;
+  if (!value) return;
+  const ids = [...state.selected];
+  if (!ids.length) return;
+  if (value === '__new__') {
+    $('selection-group').value = '';
+    startNewGroup(ids);
+    return;
+  }
+  assignSelected(ids, value === '__none__' ? null : value);
+}
+
+async function deleteSelected() {
+  const ids = [...state.selected];
+  if (!ids.length) return;
+  const label = ids.length === 1 ? 'this chat' : `${ids.length} chats`;
+  if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+  // Stop any reply that is still arriving in the selected chats first.
+  for (const id of ids) {
+    const run = runs.get(id);
+    if (run) {
+      run.stopped = true;
+      run.controller.abort();
+      try { await run.promise; } catch { /* reported by the run itself */ }
+    }
+  }
+  try {
+    await api('/api/sessions/bulk/delete', { method: 'POST', body: { ids } });
+    for (const id of ids) {
+      delete state.assignments[id];
+      runErrors.delete(id);
+      if (state.current && state.current.id === id) {
+        state.current = null;
+        clearPending();
+        hideError();
+      }
+    }
+    await loadSessions();
+    if (state.search.query) await runSearch(state.search.query);
+  } catch (err) {
+    showError(err.message);
+  }
+  exitSelection();
 }
 
 async function renameGroup(group, toggleEl) {
@@ -1030,6 +1147,7 @@ function renderSessions() {
   if (state.search.query) {
     renderSearchResults(list);
     showWarnings();
+    updateSelectionBar();
     return;
   }
 
@@ -1047,6 +1165,7 @@ function renderSessions() {
   if (ungrouped.length) list.appendChild(groupSection(null, 'Ungrouped', ungrouped));
 
   showWarnings();
+  updateSelectionBar();
 }
 
 function showWarnings() {
@@ -1150,7 +1269,9 @@ function renderSearchResults(list) {
   }
   for (const hit of hits) {
     const item = document.createElement('li');
-    item.className = 'search-hit';
+    const selecting = state.selecting;
+    const picked = selecting && state.selected.has(hit.id);
+    item.className = 'search-hit' + (selecting ? ' selecting' : '') + (picked ? ' selected' : '');
 
     const open = document.createElement('button');
     open.type = 'button';
@@ -1177,6 +1298,19 @@ function renderSearchResults(list) {
       appendHighlighted(text, match.snippet, query);
       line.append(role, text);
       open.appendChild(line);
+    }
+
+    if (selecting) {
+      const box = document.createElement('span');
+      box.className = 'select-box';
+      box.textContent = picked ? '✓' : '';
+      box.setAttribute('aria-hidden', 'true');
+      item.appendChild(box);
+      open.setAttribute('aria-pressed', String(picked));
+      open.addEventListener('click', () => toggleSelect(hit.id));
+      item.appendChild(open);
+      list.appendChild(item);
+      continue;
     }
 
     open.addEventListener('click', () => openSession(hit.id));
@@ -1254,8 +1388,13 @@ function groupSection(group, label, sessions) {
 }
 
 function sessionItem(session) {
+  const selecting = state.selecting;
+  const picked = selecting && state.selected.has(session.id);
   const item = document.createElement('li');
-  item.className = 'session' + (state.current && state.current.id === session.id ? ' current' : '');
+  item.className = 'session'
+    + (state.current && state.current.id === session.id ? ' current' : '')
+    + (selecting ? ' selecting' : '')
+    + (picked ? ' selected' : '');
 
   const open = document.createElement('button');
   open.type = 'button';
@@ -1269,6 +1408,20 @@ function sessionItem(session) {
   meta.textContent = running ? 'generating…' : relativeTime(session.updated_at);
   item.classList.toggle('running', running);
   open.append(title, meta);
+
+  if (selecting) {
+    // Selecting: a click on the row ticks it instead of opening the chat.
+    const box = document.createElement('span');
+    box.className = 'select-box';
+    box.textContent = picked ? '✓' : '';
+    box.setAttribute('aria-hidden', 'true');
+    item.append(box);
+    open.setAttribute('aria-pressed', String(picked));
+    open.addEventListener('click', () => toggleSelect(session.id));
+    item.append(open);
+    return item;
+  }
+
   open.addEventListener('click', () => openSession(session.id));
 
   const remove = document.createElement('button');
@@ -1911,6 +2064,10 @@ async function deleteProfile(profile) {
 function bindEvents() {
   $('new-chat').addEventListener('click', () => newChat());
   $('new-group').addEventListener('click', () => startNewGroup());
+  $('select-mode').addEventListener('click', () => setSelecting(!state.selecting));
+  $('selection-cancel').addEventListener('click', exitSelection);
+  $('selection-delete').addEventListener('click', deleteSelected);
+  $('selection-group').addEventListener('change', onSelectionGroupChange);
   $('open-settings').addEventListener('click', () => openSettings());
   $('search').addEventListener('input', onSearchInput);
   $('search').addEventListener('keydown', (event) => {

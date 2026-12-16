@@ -13,7 +13,10 @@
     <aside id="sidebar">
       <div class="sidebar-head">
         <h1>Chats</h1>
-        <button id="new-chat" type="button" class="primary">New chat</button>
+        <div class="sidebar-head-actions">
+          <button id="select-mode" type="button" class="ghost" title="Select chats">Select</button>
+          <button id="new-chat" type="button" class="primary">New chat</button>
+        </div>
       </div>
       <p id="warnings" class="hint warn" hidden></p>
       <div class="sidebar-search">
@@ -21,6 +24,12 @@
                autocomplete="off" spellcheck="false">
         <button id="clear-search" type="button" class="search-clear" title="Clear search"
                 aria-label="Clear search" hidden>×</button>
+      </div>
+      <div id="selection-bar" class="selection-bar" hidden>
+        <span id="selection-count" class="selection-count">0 selected</span>
+        <select id="selection-group" aria-label="Move the selected chats to a group"></select>
+        <button id="selection-delete" type="button" class="danger">Delete</button>
+        <button id="selection-cancel" type="button">Cancel</button>
       </div>
       <ul id="session-list"></ul>
       <div class="sidebar-foot">

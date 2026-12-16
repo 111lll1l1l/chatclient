@@ -78,6 +78,21 @@ def test_unassign_removes_only_that_session(store: GroupStore) -> None:
     store.assign("b", "work")
     store.unassign("a")
     assert store.load().assignments == {"b": "work"}
+
+
+def test_assign_many_puts_everything_in_one_group(store: GroupStore) -> None:
+    store.create("Work")
+    store.assign("old", "work")
+    store.assign_many(["a", "b", "c"], "work")
+    assert store.load().assignments == {"old": "work", "a": "work", "b": "work", "c": "work"}
+
+    store.assign_many(["a", "b"], None)
+    assert store.load().assignments == {"old": "work", "c": "work"}
+
+
+def test_assign_many_checks_the_group(store: GroupStore) -> None:
+    with pytest.raises(GroupNotFound):
+        store.assign_many(["a", "b"], "nope")
     store.unassign("missing")  # harmless
 
 

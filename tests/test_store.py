@@ -144,10 +144,11 @@ def test_duplicate_copies_the_conversation(store: SessionStore) -> None:
     )
 
     copy = store.duplicate(source.id)
+    current = store.get(source.id)
 
     assert copy.id != source.id
-    assert copy.title == source.title == "New chat"
-    assert (copy.created_at, copy.updated_at) == (source.created_at, source.updated_at)
+    assert copy.title == current.title == "New chat"
+    assert (copy.created_at, copy.updated_at) == (current.created_at, current.updated_at)
     assert (copy.profile_id, copy.model, copy.system_prompt) == ("p1", "m", "be brief")
     assert (copy.temperature, copy.reasoning_effort) == (1.2, "high")
     assert [(m.role, m.content, m.model, m.reasoning) for m in copy.messages] == [

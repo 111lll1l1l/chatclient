@@ -104,6 +104,20 @@ class GroupStore:
             self.save(data)
             return data
 
+    def assign_many(self, session_ids: list[str], group_id: str | None) -> Groups:
+        """Put several sessions in one group (or in none), in a single write."""
+        with self._lock:
+            data = self.load()
+            if group_id is None:
+                for session_id in session_ids:
+                    data.assignments.pop(session_id, None)
+            else:
+                _find(data, group_id)
+                for session_id in session_ids:
+                    data.assignments[session_id] = group_id
+            self.save(data)
+            return data
+
     def unassign(self, session_id: str) -> Groups:
         with self._lock:
             data = self.load()

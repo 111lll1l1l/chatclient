@@ -109,6 +109,15 @@ class GroupAssign(BaseModel):
     group_id: str | None = None
 
 
+class BulkIds(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=1000)
+
+
+class BulkGroupAssign(BulkIds):
+    # None takes every listed session out of its group.
+    group_id: str | None = None
+
+
 # --- helpers ----------------------------------------------------------------
 
 
@@ -363,6 +372,28 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
             raise HTTPException(status_code=404, detail="Session not found.") from None
         groups.unassign(session_id)
         return Response(status_code=204)
+
+    @app.post("/api/sessions/bulk/group", status_code=204)
+    async def assign_sessions_group(body: BulkGroupAssign) -> Response:
+        for session_id in body.ids:
+            _load_session(sessions, session_id)
+        try:
+            groups.assign_many(body.ids, body.group_id)
+        except GroupNotFound:
+            raise HTTPException(status_code=404, detail="Group not found.") from None
+        return Response(status_code=204)
+
+    @app.post("/api/sessions/bulk/delete")
+    async def delete_sessions(body: BulkIds) -> dict[str, int]:
+        deleted = 0
+        for session_id in body.ids:
+            try:
+                sessions.delete(session_id)
+                deleted += 1
+            except (SessionNotFound, InvalidSessionId):
+                continue
+            groups.unassign(session_id)
+        return {"deleted": deleted}
 
     @app.post("/api/sessions/{session_id}/duplicate", status_code=201)
     async def duplicate_session(session_id: str) -> Session:

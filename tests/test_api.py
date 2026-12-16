@@ -527,6 +527,63 @@ async def test_groups_and_their_chats(client: httpx.AsyncClient) -> None:
     assert (await client.delete("/api/groups/nope")).status_code == 404
 
 
+async def test_bulk_assign_and_delete(client: httpx.AsyncClient) -> None:
+    first = await add_session(client, model="m")
+    second = await add_session(client, model="m")
+    third = await add_session(client, model="m")
+    await client.post("/api/groups", json={"name": "Work"})
+
+    # Several chats into one group, in a single call.
+    response = await client.post(
+        "/api/sessions/bulk/group", json={"ids": [first["id"], second["id"]], "group_id": "work"}
+    )
+    assert response.status_code == 204
+    assert (await client.get("/api/groups")).json()["assignments"] == {
+        first["id"]: "work",
+        second["id"]: "work",
+    }
+
+    # A bulk move replaces the earlier group for those chats and leaves others alone.
+    await client.post("/api/groups", json={"name": "Life"})
+    await client.post(
+        "/api/sessions/bulk/group", json={"ids": [first["id"], third["id"]], "group_id": "life"}
+    )
+    assert (await client.get("/api/groups")).json()["assignments"] == {
+        first["id"]: "life",
+        second["id"]: "work",
+        third["id"]: "life",
+    }
+
+    # Bulk ungroup.
+    assert (
+        await client.post("/api/sessions/bulk/group", json={"ids": [first["id"], third["id"]], "group_id": None})
+    ).status_code == 204
+    assert (await client.get("/api/groups")).json()["assignments"] == {second["id"]: "work"}
+
+    # Unknown group or session is refused and nothing changes.
+    assert (
+        await client.post("/api/sessions/bulk/group", json={"ids": [first["id"]], "group_id": "nope"})
+    ).status_code == 404
+    assert (
+        await client.post("/api/sessions/bulk/group", json={"ids": [first["id"], "0" * 32], "group_id": "life"})
+    ).status_code == 404
+    assert (await client.get("/api/groups")).json()["assignments"] == {second["id"]: "work"}
+
+    # Bulk delete removes the chats and their group assignments; unknown ids are skipped.
+    response = await client.post(
+        "/api/sessions/bulk/delete", json={"ids": [first["id"], second["id"], "0" * 32]}
+    )
+    assert response.status_code == 200
+    assert response.json() == {"deleted": 2}
+    listed = (await client.get("/api/sessions")).json()["sessions"]
+    assert [session["id"] for session in listed] == [third["id"]]
+    assert (await client.get("/api/groups")).json()["assignments"] == {}
+    assert (await client.get(f"/api/sessions/{first['id']}")).status_code == 404
+
+    # An empty list is refused.
+    assert (await client.post("/api/sessions/bulk/delete", json={"ids": []})).status_code == 422
+
+
 async def test_patch_and_delete_a_session(client: httpx.AsyncClient) -> None:
     session = await add_session(client, model="m")
 

@@ -106,6 +106,13 @@ a count of matching messages (or `title` when only the name matched). Clicking a
 result opens that chat; the **×** in the box or **Escape** clears the search and
 brings the groups back.
 
+**Select** (in the sidebar header) turns the chat list into a multi-select: rows
+get tick boxes and clicking one ticks it instead of opening it (search results
+too). The bar under the search box shows how many are selected and offers
+**Move to…** — a group, **No group**, or **New group…** (which creates it and
+puts every selected chat there) — and **Delete**. **Cancel** or **Done** leaves
+select mode.
+
 **New chat** starts from the chat you are looking at: the same provider, model,
 system prompt, temperature and thinking level, with an empty conversation. With
 no chat open it uses the active profile and its default model.
