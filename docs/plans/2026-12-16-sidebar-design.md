@@ -1,6 +1,6 @@
 # Sidebar polish and interaction layer
 
-Status: approved 2026-12-16.
+Status: approved and implemented 2026-12-16.
 
 ## Goal
 

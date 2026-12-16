@@ -277,20 +277,26 @@ function startNewGroup(pending = null) {
  * Selecting several chats at once
  * ------------------------------------------------------------------------ */
 
+function syncSelectModeButton() {
+  const button = $('select-mode');
+  button.textContent = state.selecting ? '✓' : '☑';
+  button.title = state.selecting ? 'Finish selecting' : 'Select chats';
+  button.setAttribute('aria-label', state.selecting ? 'Finish selecting' : 'Select chats');
+  button.setAttribute('aria-pressed', String(state.selecting));
+}
+
 function setSelecting(on) {
   closeMoveMenu();
   state.selecting = on;
   state.selected = new Set();
-  $('select-mode').textContent = on ? 'Done' : 'Select';
-  $('select-mode').classList.toggle('active', on);
+  syncSelectModeButton();
   renderAll();
 }
 
 function exitSelection() {
   state.selecting = false;
   state.selected = new Set();
-  $('select-mode').textContent = 'Select';
-  $('select-mode').classList.remove('active');
+  syncSelectModeButton();
   renderAll();
 }
 
@@ -384,6 +390,107 @@ async function deleteSelected() {
     showError(err.message);
   }
   exitSelection();
+}
+
+/* ---------------------------------------------------------------------------
+ * Dragging a chat onto a group
+ * ------------------------------------------------------------------------ */
+
+let draggedSessionId = null;
+
+function clearDropTargets(keep = null) {
+  for (const group of $('session-list').querySelectorAll('.group.drop-target')) {
+    if (group !== keep) group.classList.remove('drop-target');
+  }
+}
+
+function stopDragging() {
+  for (const row of $('session-list').querySelectorAll('.session.dragging')) row.classList.remove('dragging');
+  clearDropTargets();
+}
+
+function onSessionDragStart(event) {
+  if (state.selecting) return;
+  const row = event.target.closest('li.session');
+  if (!row) return;
+  draggedSessionId = row.dataset.sessionId;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', draggedSessionId);
+  }
+  row.classList.add('dragging');
+}
+
+function onSessionDragEnd() {
+  draggedSessionId = null;
+  stopDragging();
+}
+
+function onSessionDragOver(event) {
+  if (!draggedSessionId) return;
+  const group = event.target.closest('.group');
+  if (!group) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  clearDropTargets(group);
+  group.classList.add('drop-target');
+}
+
+function onSessionDrop(event) {
+  if (!draggedSessionId) return;
+  const group = event.target.closest('.group');
+  if (!group) return;
+  event.preventDefault();
+  const sessionId = draggedSessionId;
+  draggedSessionId = null;
+  stopDragging();
+  const targetGroupId = group.dataset.groupId || null;
+  if ((state.assignments[sessionId] || null) === targetGroupId) return;
+  assignSession(sessionId, targetGroupId);
+}
+
+/* ---------------------------------------------------------------------------
+ * Sidebar width
+ * ------------------------------------------------------------------------ */
+
+function applySidebarWidth(pixels) {
+  const width = Math.max(200, Math.min(420, Math.round(pixels)));
+  $('app').style.setProperty('--sidebar-width', `${width}px`);
+  return width;
+}
+
+function loadSidebarWidth() {
+  const saved = Number(window.localStorage.getItem('chatclient.sidebarWidth'));
+  if (Number.isFinite(saved) && saved >= 200 && saved <= 420) applySidebarWidth(saved);
+}
+
+function startSidebarResize(event) {
+  if (isNarrow() || event.button !== 0) return;
+  const resizer = $('sidebar-resizer');
+  resizer.classList.add('dragging');
+  document.body.classList.add('resizing');
+  // A chat row starting a native drag would cancel the pointer mid-resize.
+  const blockDrag = (dragEvent) => dragEvent.preventDefault();
+  window.addEventListener('dragstart', blockDrag, true);
+  let width = $('sidebar').getBoundingClientRect().width;
+  const onMove = (move) => { width = applySidebarWidth(move.clientX); };
+  const onEnd = () => {
+    resizer.classList.remove('dragging');
+    document.body.classList.remove('resizing');
+    window.localStorage.setItem('chatclient.sidebarWidth', String(width));
+    window.removeEventListener('dragstart', blockDrag, true);
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onEnd);
+    window.removeEventListener('pointercancel', onEnd);
+  };
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onEnd);
+  window.addEventListener('pointercancel', onEnd);
+}
+
+function resetSidebarWidth() {
+  window.localStorage.removeItem('chatclient.sidebarWidth');
+  $('app').style.removeProperty('--sidebar-width');
 }
 
 async function renameGroup(group, toggleEl) {
@@ -1147,6 +1254,7 @@ function renderSessions() {
   if (state.search.query) {
     renderSearchResults(list);
     showWarnings();
+    $('toggle-all-groups').hidden = true;
     updateSelectionBar();
     return;
   }
@@ -1163,9 +1271,60 @@ function renderSessions() {
     list.appendChild(groupSection(group, group.name, byGroup.get(group.id)));
   }
   if (ungrouped.length) list.appendChild(groupSection(null, 'Ungrouped', ungrouped));
+  if (!state.sessions.length && !state.groups.length) list.appendChild(sidebarEmpty());
 
   showWarnings();
+  syncToggleAllGroups();
   updateSelectionBar();
+}
+
+/* The sidebar when there is nothing in it at all. */
+function sidebarEmpty() {
+  const item = document.createElement('li');
+  item.className = 'sidebar-empty';
+  const line = document.createElement('p');
+  line.textContent = 'No chats yet';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'primary';
+  button.textContent = 'New chat';
+  button.addEventListener('click', () => newChat());
+  item.append(line, button);
+  return item;
+}
+
+/* Every group that is on screen, the ungrouped section included when shown. */
+function visibleGroupKeys() {
+  const keys = state.groups.map((group) => group.id);
+  const groupIds = new Set(state.groups.map((group) => group.id));
+  const hasUngrouped = state.sessions.some((session) => {
+    const groupId = state.assignments[session.id];
+    return !groupId || !groupIds.has(groupId);
+  });
+  if (hasUngrouped) keys.push(UNGROUPED_KEY);
+  return keys;
+}
+
+function syncToggleAllGroups() {
+  const button = $('toggle-all-groups');
+  const keys = visibleGroupKeys();
+  button.hidden = state.groups.length === 0 || !keys.length;
+  if (button.hidden) return;
+  const allCollapsed = keys.every((key) => state.collapsedGroups.has(key));
+  button.textContent = allCollapsed ? '▸' : '▾';
+  const label = allCollapsed ? 'Expand all groups' : 'Collapse all groups';
+  button.title = label;
+  button.setAttribute('aria-label', label);
+}
+
+function toggleAllGroups() {
+  const keys = visibleGroupKeys();
+  if (!keys.length) return;
+  const allCollapsed = keys.every((key) => state.collapsedGroups.has(key));
+  if (allCollapsed) for (const key of keys) state.collapsedGroups.delete(key);
+  else for (const key of keys) state.collapsedGroups.add(key);
+  saveCollapsedGroups();
+  renderSessions();
 }
 
 function showWarnings() {
@@ -1340,7 +1499,7 @@ function groupSection(group, label, sessions) {
   toggle.setAttribute('aria-expanded', String(!collapsed));
   const caret = document.createElement('span');
   caret.className = 'group-caret';
-  caret.textContent = collapsed ? '▸' : '▾';
+  caret.textContent = '▾';
   const name = document.createElement('span');
   name.className = 'group-name';
   name.textContent = label;
@@ -1383,6 +1542,13 @@ function groupSection(group, label, sessions) {
   const items = document.createElement('ul');
   items.className = 'group-sessions';
   for (const session of sessions) items.appendChild(sessionItem(session));
+  if (!sessions.length) {
+    const empty = document.createElement('li');
+    empty.className = 'group-empty';
+    empty.textContent = 'No chats yet';
+    items.appendChild(empty);
+  }
+  wrapper.dataset.groupId = group ? group.id : '';
   wrapper.append(head, items);
   return wrapper;
 }
@@ -1395,6 +1561,9 @@ function sessionItem(session) {
     + (state.current && state.current.id === session.id ? ' current' : '')
     + (selecting ? ' selecting' : '')
     + (picked ? ' selected' : '');
+  item.dataset.sessionId = session.id;
+  // Dragging a row onto a group moves the chat there (not while selecting).
+  item.draggable = !selecting;
 
   const open = document.createElement('button');
   open.type = 'button';
@@ -1856,9 +2025,14 @@ function setPanelClosed(closed) {
   $('toggle-panel').setAttribute('aria-expanded', String(!closed));
 }
 
+function updateSidebarScrim() {
+  $('sidebar-scrim').hidden = !isNarrow() || $('app').classList.contains('sidebar-closed');
+}
+
 function setSidebarClosed(closed) {
   $('app').classList.toggle('sidebar-closed', closed);
   $('toggle-sidebar').setAttribute('aria-expanded', String(!closed));
+  updateSidebarScrim();
 }
 
 const isNarrow = () => window.innerWidth <= 900;
@@ -2065,9 +2239,19 @@ function bindEvents() {
   $('new-chat').addEventListener('click', () => newChat());
   $('new-group').addEventListener('click', () => startNewGroup());
   $('select-mode').addEventListener('click', () => setSelecting(!state.selecting));
+  $('toggle-all-groups').addEventListener('click', toggleAllGroups);
   $('selection-cancel').addEventListener('click', exitSelection);
   $('selection-delete').addEventListener('click', deleteSelected);
   $('selection-group').addEventListener('change', onSelectionGroupChange);
+  $('close-sidebar').addEventListener('click', () => setSidebarClosed(true));
+  $('sidebar-scrim').addEventListener('click', () => setSidebarClosed(true));
+  $('sidebar-resizer').addEventListener('pointerdown', startSidebarResize);
+  $('sidebar-resizer').addEventListener('dblclick', resetSidebarWidth);
+  $('session-list').addEventListener('dragstart', onSessionDragStart);
+  $('session-list').addEventListener('dragend', onSessionDragEnd);
+  $('session-list').addEventListener('dragover', onSessionDragOver);
+  $('session-list').addEventListener('drop', onSessionDrop);
+  window.addEventListener('resize', updateSidebarScrim);
   $('open-settings').addEventListener('click', () => openSettings());
   $('search').addEventListener('input', onSearchInput);
   $('search').addEventListener('keydown', (event) => {
@@ -2146,6 +2330,8 @@ function bindEvents() {
 
 async function init() {
   bindEvents();
+  loadSidebarWidth();
+  syncSelectModeButton();
   if (isNarrow()) {
     setPanelClosed(true);
     setSidebarClosed(true);

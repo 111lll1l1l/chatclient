@@ -95,13 +95,21 @@ Chats can be organised into **groups** (folders):
 
 - **New group** in the sidebar footer creates one; Enter saves, Escape cancels.
 - The **⇥** button on a chat row opens a menu: pick a group, **No group**, or
-  **New group…** — the last creates the group and puts that chat in it.
+  **New group…** — the last creates the group and puts that chat in it. You can
+  also drag a chat row onto a group (or onto **Ungrouped**) to move it; the
+  target highlights while you drag.
 - Click a group's header to fold or unfold it; the folded state is remembered in
-  the browser. The **+** button on the header starts a new chat directly in that
-  group; **✎** renames the group; **×** deletes it — deleting it leaves its
-  chats ungrouped.
+  the browser. The **▾/▸** icon in the sidebar header folds or unfolds every
+  group at once (including Ungrouped).
+- The **+** button on a group header starts a new chat directly in that group;
+  **✎** renames the group; **×** deletes it — deleting it leaves its chats
+  ungrouped. These buttons stay faintly visible so they are easy to find.
+- An empty group says "No chats yet"; with no chats and no groups at all, the
+  sidebar offers a **New chat** button.
 - Chats outside any group appear under **Ungrouped**, which folds and unfolds
   like a group (and remembers it in the browser too).
+- Drag the sidebar's right edge to resize it (200–420 px, remembered in the
+  browser); double-click the edge to reset it to 260 px.
 
 **Search** sits at the top of the sidebar (or press <kbd>Ctrl</kbd>+<kbd>K</kbd>).
 It looks through every chat's title and messages, case-insensitively, and shows
@@ -110,12 +118,13 @@ a count of matching messages (or `title` when only the name matched). Clicking a
 result opens that chat; the **×** in the box or **Escape** clears the search and
 brings the groups back.
 
-**Select** (in the sidebar header) turns the chat list into a multi-select: rows
-get tick boxes and clicking one ticks it instead of opening it (search results
-too). The bar under the search box shows how many are selected and offers
-**Move to…** — a group, **No group**, or **New group…** (which creates it and
-puts every selected chat there) — and **Delete**. **Cancel** or **Done** leaves
-select mode.
+The checkbox icon in the sidebar header turns the chat list into a multi-select:
+rows get tick boxes and clicking one ticks it instead of opening it (search
+results too). Ticked rows are tinted blue; the open chat keeps its accent bar,
+so the two never look alike. The bar under the search box shows how many are
+selected and offers **Move to…** — a group, **No group**, or **New group…**
+(which creates it and puts every selected chat there) — and **Delete**.
+**Cancel** or the header icon (which becomes a check) leaves select mode.
 
 **New chat** starts from the chat you are looking at: the same provider, model,
 system prompt, temperature and thinking level, with an empty conversation. With
@@ -200,8 +209,8 @@ model thinks and folds once the answer starts — click it at any time, includin
 while the answer is still arriving, and it stays the way you set it.
 
 On a narrow window the chat list and chat settings become drawers: **☰** opens
-the list, **⚙** opens settings, and **×** closes it. Picking a chat puts the
-list away.
+the list, **⚙** opens settings, and **×** closes either. The open list dims the
+chat behind it — pick a chat, press its **×**, or tap outside to put it away.
 
 ## Security notes
 
