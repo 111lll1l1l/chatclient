@@ -100,7 +100,9 @@ Chats can be organised into **groups** (folders):
   target highlights while you drag.
 - Click a group's header to fold or unfold it; the folded state is remembered in
   the browser. The **▾/▸** icon in the sidebar header folds or unfolds every
-  group at once (including Ungrouped).
+  group at once (including Ungrouped). Creating, duplicating or opening a chat
+  (search results included) unfolds the section it lives in so its row is
+  visible; other folded sections stay folded.
 - The **+** button on a group header starts a new chat directly in that group;
   **✎** renames the group; **×** deletes it — deleting it leaves its chats
   ungrouped. These buttons stay faintly visible so they are easy to find.

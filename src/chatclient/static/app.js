@@ -138,6 +138,7 @@ async function loadGroups() {
 async function openSession(id) {
   try {
     state.current = await api(`/api/sessions/${id}`);
+    expandSessionGroup(state.current.id);
     clearPending();
     hideError();
     showPendingError(id);
@@ -175,6 +176,7 @@ async function newChat(groupId = null) {
       await api(`/api/sessions/${state.current.id}/group`, { method: 'PUT', body: { group_id: groupId } });
       state.assignments[state.current.id] = groupId;
     }
+    expandSessionGroup(state.current.id);
     clearPending();
     hideError();
     await loadSessions();
@@ -227,6 +229,7 @@ async function duplicateSession(id) {
       state.assignments[copy.id] = groupId;
     }
     state.current = copy;
+    expandSessionGroup(copy.id);
     clearPending();
     hideError();
     await loadSessions();
@@ -248,6 +251,16 @@ function toggleGroup(groupId) {
   else state.collapsedGroups.add(groupId);
   saveCollapsedGroups();
   renderSessions();
+}
+
+/* Make sure the section a chat lives in is unfolded, so its row is on screen. */
+function expandSessionGroup(sessionId) {
+  const groupId = state.assignments[sessionId];
+  const known = Boolean(groupId) && state.groups.some((group) => group.id === groupId);
+  const key = known ? groupId : UNGROUPED_KEY;
+  if (!state.collapsedGroups.has(key)) return;
+  state.collapsedGroups.delete(key);
+  saveCollapsedGroups();
 }
 
 /* Create a group from the sidebar; when started from a chat's move menu or the
