@@ -125,7 +125,7 @@ brings the groups back.
 The checkbox icon in the sidebar header turns the chat list into a multi-select:
 rows get tick boxes and clicking one ticks it instead of opening it (search
 results too). Ticked rows are tinted blue; the open chat keeps its accent bar,
-so the two never look alike. The bar under the search box shows how many are
+so the two never look alike. The bar above the footer shows how many are
 selected and offers **Move to…** — a group, **No group**, or **New group…**
 (which creates it and puts every selected chat there) — and **Delete**.
 **Cancel** or the header icon (which becomes a check) leaves select mode.

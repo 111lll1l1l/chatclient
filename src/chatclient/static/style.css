@@ -187,13 +187,13 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 #sidebar-scrim[hidden] { display: none; }
 
-/* Multi-select bar under the search box. */
+/* Multi-select bar between the chat list and the footer. */
 .selection-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 6px;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   background: var(--panel);
 }
 .selection-bar[hidden] { display: none; }
