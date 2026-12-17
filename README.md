@@ -107,9 +107,12 @@ Chats can be organised into **groups** (folders):
   a different chat does not move this one; if the chat was deleted, the newest
   chat opens), unfolding its section and scrolling to its row. Clearing a
   search scrolls the open chat's row into view again.
-- The accent **+ New chat** pill on a group header starts a new chat directly in
-  that group; **✎** renames the group; **×** deletes it — deleting it leaves its
-  chats ungrouped. The rename and delete buttons stay quietly visible.
+- A group's header shows the fold arrow, its name and count, with **✎** and
+  **×** quietly at the right; a long name truncates with an ellipsis and shows
+  in full on hover. Directly under the header, a full-width soft-blue
+  **+ New chat** row starts a new chat directly in that group (folded groups
+  hide it). **✎** renames the group; **×** deletes it — deleting it leaves its
+  chats ungrouped.
 - An empty group says "No chats yet"; with no chats and no groups at all, the
   sidebar offers a **New chat** button.
 - The **⇅** button in the sidebar footer toggles the group order: creation order

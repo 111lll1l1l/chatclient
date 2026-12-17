@@ -86,3 +86,12 @@ Added after the approved pass, at the user's request:
   above it: they had been declared below `state`, so the initial read of the
   saved collapsed groups (and now the sort preference) hit the temporal dead zone
   and silently fell back to the default. Folded groups now survive a reload too.
+
+## Follow-up: group header redesign
+
+The header no longer carries the New chat pill. To stop long group names
+colliding with it, the header is a flex row (chevron, truncated name with a
+full-name tooltip, count pill, quiet rename/delete icons), and each expanded
+group gets a full-width soft-accent **+ New chat** row between its header and
+its chats. Folded groups hide the row. Tested at 260 px and the 200 px minimum
+sidebar width for truncation, no overlap and no overflow.

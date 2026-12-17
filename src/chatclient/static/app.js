@@ -1629,6 +1629,7 @@ function groupSection(group, label, sessions) {
   const name = document.createElement('span');
   name.className = 'group-name';
   name.textContent = label;
+  name.title = label;
   const count = document.createElement('span');
   count.className = 'group-count';
   count.textContent = String(sessions.length);
@@ -1638,13 +1639,8 @@ function groupSection(group, label, sessions) {
   head.appendChild(toggle);
 
   if (group) {
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'group-add';
-    add.textContent = '+ New chat';
-    add.title = 'New chat in this group';
-    add.setAttribute('aria-label', `New chat in group ${group.name}`);
-    add.addEventListener('click', () => newChat(group.id));
+    const actions = document.createElement('div');
+    actions.className = 'group-actions';
 
     const rename = document.createElement('button');
     rename.type = 'button';
@@ -1662,7 +1658,8 @@ function groupSection(group, label, sessions) {
     remove.setAttribute('aria-label', `Delete group ${group.name}`);
     remove.addEventListener('click', () => deleteGroup(group));
 
-    head.append(add, rename, remove);
+    actions.append(rename, remove);
+    head.appendChild(actions);
   }
 
   const items = document.createElement('ul');
@@ -1675,7 +1672,19 @@ function groupSection(group, label, sessions) {
     items.appendChild(empty);
   }
   wrapper.dataset.groupId = group ? group.id : '';
-  wrapper.append(head, items);
+  wrapper.appendChild(head);
+  if (group) {
+    // Full-width row under the header, so long group names never crowd it.
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'group-new-chat';
+    add.textContent = '+ New chat';
+    add.title = 'New chat in this group';
+    add.setAttribute('aria-label', `New chat in group ${group.name}`);
+    add.addEventListener('click', () => newChat(group.id));
+    wrapper.appendChild(add);
+  }
+  wrapper.appendChild(items);
   return wrapper;
 }
 

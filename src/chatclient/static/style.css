@@ -10,6 +10,8 @@
   --accent-text: #ffffff;
   --danger: #c62828;
   --user-bubble: #dbe7ff;
+  --accent-soft: #e8f0ff;
+  --accent-soft-hover: #d9e6ff;
   --code-bg: #f6f8fa;
   --overlay: rgba(15, 23, 42, 0.35);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -298,7 +300,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* ---------- groups in the sidebar ---------- */
 
 .group { margin: 4px 0 2px; }
-.group-head { position: relative; display: flex; align-items: center; }
+.group-head { display: flex; align-items: center; gap: 2px; }
 .group-toggle {
   flex: 1;
   min-width: 0;
@@ -308,7 +310,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   background: transparent;
   border: 0;
   border-radius: 6px;
-  padding: 4px 136px 4px 6px;
+  padding: 4px 6px;
   color: var(--muted);
   font-size: 12px;
   text-transform: uppercase;
@@ -317,8 +319,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 .group-toggle:hover { color: var(--text); background: var(--raised); }
 .group-caret { display: inline-block; width: 10px; font-size: 10px; flex-shrink: 0; transition: transform 0.12s ease; }
 .group.collapsed .group-caret { transform: rotate(-90deg); }
-.group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-count {
+  flex-shrink: 0;
   min-width: 17px;
   padding: 0 5px;
   border-radius: 999px;
@@ -328,58 +331,48 @@ body.resizing { cursor: col-resize; user-select: none; }
   line-height: 15px;
   text-align: center;
 }
-/* Group actions: the new-chat + is an accent button so it stands out, while
- * rename and delete stay quiet until hovered. */
+/* Rename and delete sit at the right of the header, quiet until hovered. */
+.group-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .group-rename, .group-delete {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--muted);
-  opacity: 0.5;
-  pointer-events: auto;
-}
-.group-rename { right: 24px; padding: 1px 5px; font-size: 12px; }
-.group-delete { right: 2px; padding: 1px 5px; font-size: 14px; }
-/* Ungrouped has no actions, so its name gets the full width. */
-.group-ungrouped .group-toggle { padding-right: 6px; }
-.group-add {
-  position: absolute;
-  top: 50%;
-  right: 48px;
-  transform: translateY(-50%);
-  height: 22px;
-  padding: 0 8px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-text);
-  font-size: 11px;
-  font-weight: 600;
+  opacity: 0.55;
   line-height: 1;
-  white-space: nowrap;
-  pointer-events: auto;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
 }
-.group-head:hover .group-add { background: #1d4ed8; border-color: #1d4ed8; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
+.group-rename { padding: 4px 5px; font-size: 12px; }
+.group-delete { padding: 3px 5px; font-size: 14px; }
 .group-head:hover .group-rename, .group-rename:hover, .group-rename:focus-visible,
 .group-head:hover .group-delete, .group-delete:hover, .group-delete:focus-visible {
   opacity: 1;
   background: var(--raised);
 }
-.group-add:hover:not(:disabled), .group-add:focus-visible {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  color: var(--accent-text);
-}
-.group-add:disabled { opacity: 0.5; }
 .group-rename:hover:not(:disabled) { color: var(--accent); }
 .group-delete:hover:not(:disabled) { color: var(--danger); }
+/* New chat for a group: a generous accent-soft row inside the group, so a long
+ * group name never has to share its line with it. */
+.group-new-chat {
+  display: flex;
+  align-items: center;
+  width: calc(100% - 10px);
+  margin: 3px 0 5px 10px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: left;
+}
+.group-new-chat:hover:not(:disabled) {
+  background: var(--accent-soft-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.group.collapsed .group-new-chat { display: none; }
 .group-sessions { list-style: none; margin: 0; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
 .group.collapsed .group-sessions { display: none; }
 .group-empty { padding: 4px 8px 6px 16px; font-size: 12px; color: var(--muted); }
