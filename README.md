@@ -107,8 +107,8 @@ Chats can be organised into **groups** (folders):
   a different chat does not move this one; if the chat was deleted, the newest
   chat opens), unfolding its section and scrolling to its row. Clearing a
   search scrolls the open chat's row into view again.
-- The accent **+** button on a group header starts a new chat directly in that
-  group; **✎** renames the group; **×** deletes it — deleting it leaves its
+- The accent **+ New chat** pill on a group header starts a new chat directly in
+  that group; **✎** renames the group; **×** deletes it — deleting it leaves its
   chats ungrouped. The rename and delete buttons stay quietly visible.
 - An empty group says "No chats yet"; with no chats and no groups at all, the
   sidebar offers a **New chat** button.
