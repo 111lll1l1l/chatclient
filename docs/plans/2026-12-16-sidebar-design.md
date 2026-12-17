@@ -100,8 +100,9 @@ That full-width row read as too heavy and repetitive, so the final layout folds
 the action back into the header as a compact round accent **+** button at the
 far right of the row (tooltip and aria-label: "New chat in this group"), with
 rename and delete between the count and the **+**, hidden until the header is
-hovered or focused (always shown on touch; their space stays reserved so
-nothing shifts). Because the row is now real flex layout (not absolute
+hovered or focused and taking no layout space while hidden (so names get their
+full width; they appear in flow on hover, narrowing only the hovered group, and
+are always shown on touch). Because the row is now real flex layout (not absolute
 overlays), long names truncate cleanly before the controls with the full name
 in a tooltip, and no extra row is added per group. It works at the 200 px
 minimum sidebar width too and from a folded group, unfolding it on click. The
