@@ -84,10 +84,12 @@ function saveSortGroupsByActivity() {
   } catch { /* storage may be unavailable; the choice still holds for this visit */ }
 }
 
-/* The chat that was open, so a refresh comes back to it rather than the newest. */
+/* The chat that was open, so a refresh comes back to it rather than the newest.
+ * Kept in sessionStorage: each tab remembers its own open chat, so opening a
+ * different chat in another tab does not move this one on refresh. */
 function readSavedSessionId() {
   try {
-    return localStorage.getItem(CURRENT_SESSION_KEY);
+    return sessionStorage.getItem(CURRENT_SESSION_KEY);
   } catch {
     return null;
   }
@@ -95,8 +97,8 @@ function readSavedSessionId() {
 
 function rememberCurrentSession() {
   try {
-    if (state.current) localStorage.setItem(CURRENT_SESSION_KEY, state.current.id);
-    else localStorage.removeItem(CURRENT_SESSION_KEY);
+    if (state.current) sessionStorage.setItem(CURRENT_SESSION_KEY, state.current.id);
+    else sessionStorage.removeItem(CURRENT_SESSION_KEY);
   } catch { /* storage may be unavailable; a refresh falls back to the newest chat */ }
 }
 
