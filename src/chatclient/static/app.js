@@ -148,6 +148,7 @@ async function openSession(id) {
   stickToBottom = true;
   renderAll();
   scrollToBottom(true);
+  showCurrentInSidebar();
   // On a phone the list is a drawer: picking a chat puts it away.
   if (isNarrow()) setSidebarClosed(true);
 }
@@ -186,6 +187,7 @@ async function newChat(groupId = null) {
   stickToBottom = true;
   renderAll();
   scrollToBottom(true);
+  showCurrentInSidebar();
   $('input').focus();
 }
 
@@ -236,6 +238,7 @@ async function duplicateSession(id) {
     stickToBottom = true;
     renderAll();
     scrollToBottom(true);
+    showCurrentInSidebar();
     $('input').focus();
   } catch (err) {
     showError(err.message);
@@ -261,6 +264,20 @@ function expandSessionGroup(sessionId) {
   if (!state.collapsedGroups.has(key)) return;
   state.collapsedGroups.delete(key);
   saveCollapsedGroups();
+}
+
+/* Scroll the sidebar list just enough that the open chat's row is visible. */
+function showCurrentInSidebar() {
+  const list = $('session-list');
+  if (!state.current) return;
+  const row = [...list.querySelectorAll('li.session, li.search-hit')]
+    .find((item) => item.dataset.sessionId === state.current.id);
+  if (!row) return;
+  const listBox = list.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  const margin = 6;
+  if (rowBox.top < listBox.top + margin) list.scrollTop += rowBox.top - listBox.top - margin;
+  else if (rowBox.bottom > listBox.bottom - margin) list.scrollTop += rowBox.bottom - listBox.bottom + margin;
 }
 
 /* Create a group from the sidebar; when started from a chat's move menu or the
@@ -1461,6 +1478,8 @@ function clearSearch() {
   syncSearchClear();
   state.search = { query: '', hits: null, loading: false, error: null };
   renderSessions();
+  // Back to the grouped list: keep the open chat's row in view.
+  showCurrentInSidebar();
 }
 
 function clearSearchAndFocus() {
@@ -1513,6 +1532,7 @@ function renderSearchResults(list) {
     const selecting = state.selecting;
     const picked = selecting && state.selected.has(hit.id);
     item.className = 'search-hit' + (selecting ? ' selecting' : '') + (picked ? ' selected' : '');
+    item.dataset.sessionId = hit.id;
 
     const open = document.createElement('button');
     open.type = 'button';
@@ -2423,11 +2443,16 @@ async function init() {
     await loadProfiles();
     await loadGroups();
     await loadSessions();
-    if (state.sessions.length) state.current = await api(`/api/sessions/${state.sessions[0].id}`);
+    if (state.sessions.length) {
+      state.current = await api(`/api/sessions/${state.sessions[0].id}`);
+      // After a refresh, unfold the open chat's section so its row can be seen.
+      expandSessionGroup(state.current.id);
+    }
   } catch (err) {
     showError(err.message);
   }
   renderAll();
+  showCurrentInSidebar();
   if (!state.profiles.length) openSettings('Add a provider profile to start chatting.');
   else $('input').focus();
 }
