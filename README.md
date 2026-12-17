@@ -102,9 +102,10 @@ Chats can be organised into **groups** (folders):
   the browser. The **▾/▸** icon in the sidebar header folds or unfolds every
   group at once (including Ungrouped). Creating, duplicating or opening a chat
   (search results included) unfolds the section it lives in and scrolls the
-  list so its row is in view; other folded sections stay folded. After a page
-  refresh, the chat opened on load gets the same treatment, and clearing a
-  search scrolls the open chat's row into view again.
+  list so its row is in view; other folded sections stay folded. A refresh
+  returns to the chat you had open (remembered in the browser; if it was
+  deleted, the newest chat opens), unfolding its section and scrolling to its
+  row. Clearing a search scrolls the open chat's row into view again.
 - The **+** button on a group header starts a new chat directly in that group;
   **✎** renames the group; **×** deletes it — deleting it leaves its chats
   ungrouped. These buttons stay faintly visible so they are easy to find.

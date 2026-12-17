@@ -8,6 +8,7 @@
  * `state` because its initial reads happen when the state object is built. */
 const COLLAPSED_GROUPS_KEY = 'chatclient.collapsedGroups';
 const SORT_GROUPS_KEY = 'chatclient.sortGroupsByActivity';
+const CURRENT_SESSION_KEY = 'chatclient.currentSession';
 
 const state = {
   profiles: [],
@@ -83,6 +84,22 @@ function saveSortGroupsByActivity() {
   } catch { /* storage may be unavailable; the choice still holds for this visit */ }
 }
 
+/* The chat that was open, so a refresh comes back to it rather than the newest. */
+function readSavedSessionId() {
+  try {
+    return localStorage.getItem(CURRENT_SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberCurrentSession() {
+  try {
+    if (state.current) localStorage.setItem(CURRENT_SESSION_KEY, state.current.id);
+    else localStorage.removeItem(CURRENT_SESSION_KEY);
+  } catch { /* storage may be unavailable; a refresh falls back to the newest chat */ }
+}
+
 /* ---------------------------------------------------------------------------
  * API
  * ------------------------------------------------------------------------ */
@@ -138,6 +155,7 @@ async function loadGroups() {
 async function openSession(id) {
   try {
     state.current = await api(`/api/sessions/${id}`);
+    rememberCurrentSession();
     expandSessionGroup(state.current.id);
     clearPending();
     hideError();
@@ -177,6 +195,7 @@ async function newChat(groupId = null) {
       await api(`/api/sessions/${state.current.id}/group`, { method: 'PUT', body: { group_id: groupId } });
       state.assignments[state.current.id] = groupId;
     }
+    rememberCurrentSession();
     expandSessionGroup(state.current.id);
     clearPending();
     hideError();
@@ -208,6 +227,7 @@ async function deleteSession(id) {
     delete state.assignments[id];
     if (state.current && state.current.id === id) {
       state.current = null;
+      rememberCurrentSession();
       clearPending();
       hideError();
     }
@@ -231,6 +251,7 @@ async function duplicateSession(id) {
       state.assignments[copy.id] = groupId;
     }
     state.current = copy;
+    rememberCurrentSession();
     expandSessionGroup(copy.id);
     clearPending();
     hideError();
@@ -436,6 +457,7 @@ async function deleteSelected() {
       runErrors.delete(id);
       if (state.current && state.current.id === id) {
         state.current = null;
+        rememberCurrentSession();
         clearPending();
         hideError();
       }
@@ -2444,10 +2466,14 @@ async function init() {
     await loadGroups();
     await loadSessions();
     if (state.sessions.length) {
-      state.current = await api(`/api/sessions/${state.sessions[0].id}`);
+      // Come back to the chat that was open, unless it is gone; then the newest.
+      const savedId = readSavedSessionId();
+      const wanted = state.sessions.find((summary) => summary.id === savedId) || state.sessions[0];
+      state.current = await api(`/api/sessions/${wanted.id}`);
       // After a refresh, unfold the open chat's section so its row can be seen.
       expandSessionGroup(state.current.id);
     }
+    rememberCurrentSession();
   } catch (err) {
     showError(err.message);
   }
