@@ -369,9 +369,29 @@ async def test_renaming_a_chat_keeps_its_position_in_the_list(
     renamed = await client.patch(f"/api/sessions/{first['id']}", json={"title": "Renamed"})
     assert renamed.json()["updated_at"] == before
 
+    # Sending the values a chat already has changes nothing, not even the time.
+    same = await client.patch(
+        f"/api/sessions/{first['id']}",
+        json={
+            "title": "Renamed",
+            "model": "m",
+            "system_prompt": "",
+            "temperature": None,
+            "reasoning_effort": None,
+        },
+    )
+    assert same.status_code == 200
+    assert same.json()["updated_at"] == before
+
     listed = (await client.get("/api/sessions")).json()["sessions"]
     assert [s["id"] for s in listed] == [second["id"], first["id"]]
     assert listed[1]["title"] == "Renamed"
+
+    # A real setting change still counts and moves the chat to the top.
+    changed = await client.patch(f"/api/sessions/{first['id']}", json={"model": "other"})
+    assert changed.json()["updated_at"] == "2026-12-10T10:00:02+08:00"
+    listed = (await client.get("/api/sessions")).json()["sessions"]
+    assert [s["id"] for s in listed] == [first["id"], second["id"]]
 
 
 async def test_a_cut_stream_is_reported_and_the_partial_reply_kept(
@@ -773,6 +793,10 @@ async def test_models_failure_is_a_bad_gateway(client: httpx.AsyncClient, upstre
 async def test_ui_and_static_files_are_served(client: httpx.AsyncClient) -> None:
     index = await client.get("/")
     assert index.status_code == 200
+    # The page and its assets are revalidated on each load, so a refreshed UI
+    # never mixes a stale stylesheet with new markup or script.
+    assert index.headers.get("cache-control") == "no-cache"
+    assert (await client.get("/static/style.css")).headers.get("cache-control") == "no-cache"
     assert '<div id="app">' in index.text
     # The model field is a combobox with its own list, not a datalist (browsers
     # show no dropdown for those, so fetched models were unreachable).

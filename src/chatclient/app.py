@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -202,6 +202,15 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
     app.state.http = http_client
     # Sessions with a reply being generated right now.
     app.state.busy: set[str] = set()
+
+    # The browser should check the page and its static files for changes on
+    # every load, so a refreshed UI never mixes an old stylesheet with new code.
+    @app.middleware("http")
+    async def revalidate_ui(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     # --- UI ---
 

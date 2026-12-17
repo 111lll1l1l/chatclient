@@ -300,17 +300,18 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* ---------- groups in the sidebar ---------- */
 
 .group { margin: 4px 0 2px; }
-.group-head { display: flex; align-items: center; gap: 3px; }
+.group-head { display: flex; align-items: center; gap: 5px; }
 .group-toggle {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
+  overflow: hidden;
   background: transparent;
   border: 0;
   border-radius: 6px;
-  padding: 4px 4px 4px 6px;
+  padding: 4px 7px 4px 6px;
   color: var(--muted);
   font-size: 12px;
   text-transform: uppercase;

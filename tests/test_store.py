@@ -112,6 +112,24 @@ def test_create_accepts_a_thinking_level(store: SessionStore) -> None:
     assert store.create(reasoning_effort="low").reasoning_effort == "low"
 
 
+def test_updating_to_the_same_values_is_not_a_change(
+    store: SessionStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = iter(["2026-12-10T10:00:00+08:00", "2026-12-10T10:05:00+08:00"])
+    monkeypatch.setattr("chatclient.store.now_iso", lambda: next(clock))
+    session = store.create(model="m", system_prompt="", temperature=None)
+
+    same = store.update(session.id, model="m", system_prompt="", temperature=None)
+    assert same.updated_at == "2026-12-10T10:00:00+08:00"
+
+    # A title sent back unchanged, mixed with no-op settings, changes nothing either.
+    mixed = store.update(session.id, title=session.title, reasoning_effort=None)
+    assert mixed.updated_at == "2026-12-10T10:00:00+08:00"
+
+    real = store.update(session.id, model="other")
+    assert real.updated_at == "2026-12-10T10:05:00+08:00"
+
+
 @pytest.mark.parametrize("field", ["id", "messages", "created_at", "nonsense"])
 def test_update_refuses_protected_fields(store: SessionStore, field: str) -> None:
     session = store.create()

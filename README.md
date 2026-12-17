@@ -182,6 +182,10 @@ A session file looks like this:
 ```
 
 - `model` at the top is the model used for the **next** reply.
+- `updated_at` moves when the conversation changes or a setting actually
+  changes. Renaming a chat, or a settings save that sends back the values it
+  already has (for example typing and deleting a character in the system
+  prompt), leaves it — and the chat's place in the list — alone.
 - `model` on an assistant message records which model produced **that** reply.
 - `reasoning` on an assistant message is the thinking text the provider streamed
   with that reply (DeepSeek's `reasoning_content`, or `reasoning` on some

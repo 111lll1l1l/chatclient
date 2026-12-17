@@ -254,14 +254,20 @@ class SessionStore:
         """Change session settings. Unknown or protected fields are refused."""
         path = self._path(session_id)
         with self._lock(session_id):
-            data = self._read(path, session_id).model_dump()
+            current = self._read(path, session_id)
+            data = current.model_dump()
             for key in fields:
                 if key not in {"title", "profile_id", "model", "system_prompt", "temperature", "reasoning_effort"}:
                     raise ValueError(f"Cannot update field {key!r}")
-            data.update(fields)
+            # A field sent back with the value it already has is not a change:
+            # it must not touch the file or move the session in the list.
+            changed = {key: value for key, value in fields.items() if data.get(key) != value}
+            if not changed:
+                return current
+            data.update(changed)
             # Renaming is not a conversation event: it must not reorder the
             # session list.
-            if set(fields) - {"title"}:
+            if set(changed) - {"title"}:
                 data["updated_at"] = now_iso()
             session = Session.model_validate(data)
             self._write(session)
