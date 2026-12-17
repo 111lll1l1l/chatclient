@@ -1642,7 +1642,7 @@ function groupSection(group, label, sessions) {
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'group-add';
-    add.textContent = '+ New chat';
+    add.textContent = '+';
     add.title = 'New chat in this group';
     add.setAttribute('aria-label', `New chat in group ${group.name}`);
     add.addEventListener('click', () => newChat(group.id));

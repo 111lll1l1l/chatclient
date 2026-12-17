@@ -10,8 +10,6 @@
   --accent-text: #ffffff;
   --danger: #c62828;
   --user-bubble: #dbe7ff;
-  --accent-soft: #e8f0ff;
-  --accent-soft-hover: #d9e6ff;
   --code-bg: #f6f8fa;
   --overlay: rgba(15, 23, 42, 0.35);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -115,7 +113,7 @@ h3 { font-size: 14px; }
   flex-direction: column;
   min-height: 0;
 }
-#sidebar { position: relative; border-right: 1px solid var(--border); container-type: inline-size; }
+#sidebar { position: relative; border-right: 1px solid var(--border); }
 #panel { border-left: 1px solid var(--border); padding: 12px 14px 14px; gap: 6px; overflow-y: auto; overflow-x: hidden; }
 #panel > * { min-width: 0; max-width: 100%; }
 #panel label { margin-top: 10px; font-size: 13px; color: var(--muted); }
@@ -332,12 +330,13 @@ body.resizing { cursor: col-resize; user-select: none; }
   line-height: 15px;
   text-align: center;
 }
-/* Small accent pill in the header: the main action for the group, without
- * claiming a row of its own. In a flex row the name truncates before it. */
+/* Accent + in the header: the group's new-chat action, compact so long names
+ * keep their room. In the flex row the name truncates before it. */
 .group-add {
   flex-shrink: 0;
-  height: 21px;
-  padding: 0 8px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -345,10 +344,9 @@ body.resizing { cursor: col-resize; user-select: none; }
   border-radius: 999px;
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 11px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1;
-  white-space: nowrap;
 }
 .group-add:hover:not(:disabled), .group-add:focus-visible {
   background: #1d4ed8;
@@ -374,15 +372,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 .group-rename:hover:not(:disabled) { color: var(--accent); }
 .group-delete:hover:not(:disabled) { color: var(--danger); }
-/* Very narrow sidebar: the pill shrinks to its plus, leaving room for the name. */
-@container (max-width: 228px) {
-  .group-add {
-    width: 21px;
-    padding: 0;
-    font-size: 0;
-  }
-  .group-add::before { content: '+'; font-size: 15px; font-weight: 600; }
-}
 .group-sessions { list-style: none; margin: 0; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
 .group.collapsed .group-sessions { display: none; }
 .group-empty { padding: 4px 8px 6px 16px; font-size: 12px; color: var(--muted); }
