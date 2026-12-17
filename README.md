@@ -107,12 +107,13 @@ Chats can be organised into **groups** (folders):
   a different chat does not move this one; if the chat was deleted, the newest
   chat opens), unfolding its section and scrolling to its row. Clearing a
   search scrolls the open chat's row into view again.
-- A group's header holds the fold arrow, its name and count, a compact round
-  blue **+** button (tooltip and screen-reader name: "New chat in this group"),
-  then quiet **✎** and **×** icons. The flex row lets a long name truncate with
-  an ellipsis (full name on hover) so it never collides with the controls, and
-  the count keeps a clear gap before the **+**. The **+** starts a new chat
-  directly in that group (even when the group is folded, in which case it
+- A group's header holds the fold arrow, its name and count, then **✎** and
+  **×** (hidden until the header is hovered or focused; always shown on touch),
+  and at the far right a compact round blue **+** button (tooltip and
+  screen-reader name: "New chat in this group"). The flex row lets a long name
+  truncate with an ellipsis (full name on hover) so it never collides with the
+  controls, and the count keeps a clear gap before them. The **+** starts a new
+  chat directly in that group (even when the group is folded, in which case it
   unfolds); **✎** renames the group; **×** deletes it — deleting it leaves its
   chats ungrouped.
 - An empty group says "No chats yet"; with no chats and no groups at all, the

@@ -97,13 +97,15 @@ its chats. Folded groups hide the row. Tested at 260 px and the 200 px minimum
 sidebar width for truncation, no overlap and no overflow.
 
 That full-width row read as too heavy and repetitive, so the final layout folds
-the action back into the header as a compact round accent **+** button between
-the count and the rename/delete icons (tooltip and aria-label: "New chat in this
-group"). Because the row is now real flex layout (not absolute overlays), long
-names truncate cleanly before the controls with the full name in a tooltip, and
-no extra row is added per group. It works at the 200 px minimum sidebar width
-too and from a folded group, unfolding it on click. The count and the button
-keep a clear 12 px gap and the toggle clips its content, so the count cannot
-spill into the button; the page and static files are served
+the action back into the header as a compact round accent **+** button at the
+far right of the row (tooltip and aria-label: "New chat in this group"), with
+rename and delete between the count and the **+**, hidden until the header is
+hovered or focused (always shown on touch; their space stays reserved so
+nothing shifts). Because the row is now real flex layout (not absolute
+overlays), long names truncate cleanly before the controls with the full name
+in a tooltip, and no extra row is added per group. It works at the 200 px
+minimum sidebar width too and from a folded group, unfolding it on click. The
+count and the controls keep clear gaps and the toggle clips its content, so the
+count cannot spill into them; the page and static files are served
 `Cache-Control: no-cache` so refreshed browsers never mix old CSS with new
 markup.

@@ -353,25 +353,33 @@ body.resizing { cursor: col-resize; user-select: none; }
   border-color: #1d4ed8;
   color: var(--accent-text);
 }
-/* Rename and delete sit at the right of the header, quiet until hovered. */
+/* Rename and delete sit between the name and the +; they stay hidden until the
+ * header is hovered or focused (touch devices show them, since there is no hover). */
 .group-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .group-rename, .group-delete {
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--muted);
-  opacity: 0.55;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
   line-height: 1;
 }
 .group-rename { padding: 4px 4px; font-size: 12px; }
 .group-delete { padding: 3px 4px; font-size: 14px; }
-.group-head:hover .group-rename, .group-rename:hover, .group-rename:focus-visible,
-.group-head:hover .group-delete, .group-delete:hover, .group-delete:focus-visible {
+.group-head:hover .group-rename, .group-head:hover .group-delete,
+.group-head:focus-within .group-rename, .group-head:focus-within .group-delete,
+.group-rename:focus-visible, .group-delete:focus-visible {
   opacity: 1;
-  background: var(--raised);
+  pointer-events: auto;
 }
+.group-rename:hover:not(:disabled), .group-delete:hover:not(:disabled) { background: var(--raised); }
 .group-rename:hover:not(:disabled) { color: var(--accent); }
 .group-delete:hover:not(:disabled) { color: var(--danger); }
+@media (hover: none) {
+  .group-rename, .group-delete { opacity: 1; pointer-events: auto; }
+}
 .group-sessions { list-style: none; margin: 0; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
 .group.collapsed .group-sessions { display: none; }
 .group-empty { padding: 4px 8px 6px 16px; font-size: 12px; color: var(--muted); }

@@ -1639,15 +1639,6 @@ function groupSection(group, label, sessions) {
   head.appendChild(toggle);
 
   if (group) {
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'group-add';
-    add.textContent = '+';
-    add.title = 'New chat in this group';
-    add.setAttribute('aria-label', `New chat in group ${group.name}`);
-    add.addEventListener('click', () => newChat(group.id));
-    head.appendChild(add);
-
     const actions = document.createElement('div');
     actions.className = 'group-actions';
 
@@ -1668,7 +1659,17 @@ function groupSection(group, label, sessions) {
     remove.addEventListener('click', () => deleteGroup(group));
 
     actions.append(rename, remove);
-    head.appendChild(actions);
+
+    // The new-chat + sits at the far right; rename and delete appear on hover.
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'group-add';
+    add.textContent = '+';
+    add.title = 'New chat in this group';
+    add.setAttribute('aria-label', `New chat in group ${group.name}`);
+    add.addEventListener('click', () => newChat(group.id));
+
+    head.append(actions, add);
   }
 
   const items = document.createElement('ul');
