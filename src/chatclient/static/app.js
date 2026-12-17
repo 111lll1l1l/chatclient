@@ -1639,6 +1639,15 @@ function groupSection(group, label, sessions) {
   head.appendChild(toggle);
 
   if (group) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'group-add';
+    add.textContent = '+ New chat';
+    add.title = 'New chat in this group';
+    add.setAttribute('aria-label', `New chat in group ${group.name}`);
+    add.addEventListener('click', () => newChat(group.id));
+    head.appendChild(add);
+
     const actions = document.createElement('div');
     actions.className = 'group-actions';
 
@@ -1672,19 +1681,7 @@ function groupSection(group, label, sessions) {
     items.appendChild(empty);
   }
   wrapper.dataset.groupId = group ? group.id : '';
-  wrapper.appendChild(head);
-  if (group) {
-    // Full-width row under the header, so long group names never crowd it.
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'group-new-chat';
-    add.textContent = '+ New chat';
-    add.title = 'New chat in this group';
-    add.setAttribute('aria-label', `New chat in group ${group.name}`);
-    add.addEventListener('click', () => newChat(group.id));
-    wrapper.appendChild(add);
-  }
-  wrapper.appendChild(items);
+  wrapper.append(head, items);
   return wrapper;
 }
 
