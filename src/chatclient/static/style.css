@@ -308,7 +308,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   background: transparent;
   border: 0;
   border-radius: 6px;
-  padding: 4px 64px 4px 6px;
+  padding: 4px 78px 4px 6px;
   color: var(--muted);
   font-size: 12px;
   text-transform: uppercase;
@@ -328,8 +328,9 @@ body.resizing { cursor: col-resize; user-select: none; }
   line-height: 15px;
   text-align: center;
 }
-/* Group actions stay visible, just quiet, so they can be found without hunting. */
-.group-rename, .group-delete, .group-add {
+/* Group actions: the new-chat + is an accent button so it stands out, while
+ * rename and delete stay quiet until hovered. */
+.group-rename, .group-delete {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -340,16 +341,40 @@ body.resizing { cursor: col-resize; user-select: none; }
   opacity: 0.5;
   pointer-events: auto;
 }
-.group-add { right: 38px; padding: 1px 6px; font-size: 15px; line-height: 1.1; }
-.group-rename { right: 20px; padding: 1px 5px; font-size: 12px; }
+.group-rename { right: 24px; padding: 1px 5px; font-size: 12px; }
 .group-delete { right: 2px; padding: 1px 5px; font-size: 14px; }
-.group-head:hover .group-add, .group-add:hover, .group-add:focus-visible,
+.group-add {
+  position: absolute;
+  top: 50%;
+  right: 48px;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: auto;
+}
+.group-head:hover .group-add { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
 .group-head:hover .group-rename, .group-rename:hover, .group-rename:focus-visible,
 .group-head:hover .group-delete, .group-delete:hover, .group-delete:focus-visible {
   opacity: 1;
   background: var(--raised);
 }
-.group-add:hover:not(:disabled) { color: var(--accent); }
+.group-add:hover:not(:disabled), .group-add:focus-visible {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: var(--accent-text);
+}
+.group-add:disabled { opacity: 0.5; }
 .group-rename:hover:not(:disabled) { color: var(--accent); }
 .group-delete:hover:not(:disabled) { color: var(--danger); }
 .group-sessions { list-style: none; margin: 0; padding: 0 0 0 10px; display: flex; flex-direction: column; gap: 2px; }
