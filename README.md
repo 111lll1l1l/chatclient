@@ -92,9 +92,12 @@ opens its actions menu:
 - **Duplicate** creates a copy with the same settings, messages, title and
   timestamps and opens it; the original is left as it was. Only the id differs,
   so the two rows look alike in the list.
-- **Move to group ▸** reveals the group choices — **No group**, every group and
-  **New group…**, with the current group marked — and folds them away again
-  when clicked. **Delete** removes the chat after a confirmation.
+- **Move to group ▸** opens a submenu beside the menu — to the right, flipping
+  left when there is no room — with **No group**, every group and
+  **New group…**, the current group marked. It opens on hover or click.
+  **Delete** (shown in red) removes the chat after a confirmation.
+
+The row menu is a compact 176 px wide.
 
 You can also drag a chat row onto a group section (or onto **Ungrouped**) to move
 it; the target highlights while you drag.

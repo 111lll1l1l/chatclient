@@ -420,6 +420,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 .move-item:hover { background: var(--raised); }
 .move-item.current { color: var(--accent); font-weight: 600; }
+.move-item.danger { color: var(--danger); }
+.move-item.danger:hover { background: rgba(198, 40, 40, 0.08); }
 .move-separator { height: 1px; margin: 4px 2px; background: var(--border); }
 .move-group-toggle {
   display: flex;
@@ -429,8 +431,19 @@ body.resizing { cursor: col-resize; user-select: none; }
   color: var(--text);
 }
 .move-caret { font-size: 10px; color: var(--muted); flex-shrink: 0; }
-.move-group-list[hidden] { display: none; }
-.move-group-list .move-item { padding-left: 16px; }
+/* The group choices open beside the menu, not inside it. */
+.move-submenu {
+  position: fixed;
+  z-index: 41;
+  max-height: min(70vh, 360px);
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+}
+.move-submenu[hidden] { display: none; }
 
 .session { position: relative; display: flex; align-items: stretch; border-radius: 6px; }
 .session.current:not(.selected) { background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }

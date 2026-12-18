@@ -704,12 +704,14 @@ function closeMoveMenuOnEscape(event) {
   if (event.key === 'Escape') closeMoveMenu();
 }
 
+const ROW_MENU_WIDTH = 176;
+
 function positionMoveMenu(menu, row) {
   // Keep the menu on screen: below the row, or above it when there is no room.
   const rowBox = row.getBoundingClientRect();
   const gap = 2;
   const edge = 8;
-  const width = Math.min(Math.max(rowBox.width - 12, 170), window.innerWidth - edge * 2);
+  const width = Math.min(ROW_MENU_WIDTH, window.innerWidth - edge * 2);
   menu.style.width = `${width}px`;
   menu.style.left = `${Math.max(edge, Math.min(rowBox.left + 6, window.innerWidth - width - edge))}px`;
   const menuBox = menu.getBoundingClientRect();
@@ -720,16 +722,39 @@ function positionMoveMenu(menu, row) {
   menu.style.top = `${Math.max(edge, Math.min(top, window.innerHeight - menuBox.height - edge))}px`;
 }
 
+/* The group submenu opens to the right of its menu; if that would run off the
+ * screen it flips to the left, and it is always clamped vertically. */
+function positionMoveSubmenu(menu, submenu, trigger) {
+  const edge = 8;
+  const gap = 2;
+  const width = Math.min(ROW_MENU_WIDTH, window.innerWidth - edge * 2);
+  submenu.style.width = `${width}px`;
+  const submenuBox = submenu.getBoundingClientRect();
+  const menuBox = menu.getBoundingClientRect();
+  const triggerBox = trigger.getBoundingClientRect();
+  let left = menuBox.right + gap;
+  if (left + width > window.innerWidth - edge) {
+    const otherSide = menuBox.left - gap - width;
+    left = otherSide >= edge ? otherSide : Math.max(edge, window.innerWidth - width - edge);
+  }
+  let top = triggerBox.top;
+  if (top + submenuBox.height > window.innerHeight - edge) {
+    top = Math.max(edge, window.innerHeight - submenuBox.height - edge);
+  }
+  submenu.style.left = `${left}px`;
+  submenu.style.top = `${top}px`;
+}
+
 function openMoveMenu(sessionId, row) {
   closeMoveMenu();
   const menu = document.createElement('div');
   menu.className = 'move-menu';
   menu.setAttribute('role', 'menu');
 
-  const addAction = (label, action) => {
+  const addAction = (label, action, extraClass = '') => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'move-item';
+    button.className = 'move-item' + (extraClass ? ` ${extraClass}` : '');
     button.setAttribute('role', 'menuitem');
     button.textContent = label;
     button.addEventListener('click', () => {
@@ -749,10 +774,12 @@ function openMoveMenu(sessionId, row) {
   addAction('Duplicate', () => duplicateSession(sessionId));
   separator();
 
-  // The group list is folded away until its toggle is clicked, keeping the menu short.
+  // "Move to group" opens a submenu to the right rather than growing this menu.
   const groupToggle = document.createElement('button');
   groupToggle.type = 'button';
   groupToggle.className = 'move-item move-group-toggle';
+  groupToggle.setAttribute('role', 'menuitem');
+  groupToggle.setAttribute('aria-haspopup', 'menu');
   groupToggle.setAttribute('aria-expanded', 'false');
   const toggleLabel = document.createElement('span');
   toggleLabel.textContent = 'Move to group';
@@ -762,10 +789,13 @@ function openMoveMenu(sessionId, row) {
   toggleCaret.textContent = '▸';
   groupToggle.append(toggleLabel, toggleCaret);
 
-  const groupList = document.createElement('div');
-  groupList.className = 'move-group-list';
-  groupList.hidden = true;
-  menu.append(groupToggle, groupList);
+  const submenu = document.createElement('div');
+  submenu.className = 'move-submenu';
+  submenu.setAttribute('role', 'menu');
+  submenu.setAttribute('aria-label', 'Move to group');
+  submenu.hidden = true;
+
+  menu.append(groupToggle, submenu);
 
   const addItem = (label, current, action) => {
     const button = document.createElement('button');
@@ -775,7 +805,7 @@ function openMoveMenu(sessionId, row) {
     button.setAttribute('aria-checked', String(current));
     button.textContent = label;
     button.addEventListener('click', action);
-    groupList.appendChild(button);
+    submenu.appendChild(button);
   };
 
   const current = state.assignments[sessionId];
@@ -788,16 +818,33 @@ function openMoveMenu(sessionId, row) {
     startNewGroup(sessionId);
   });
 
+  const openSubmenu = () => {
+    if (!submenu.hidden) return;
+    submenu.hidden = false;
+    groupToggle.setAttribute('aria-expanded', 'true');
+    toggleCaret.textContent = '▾';
+    positionMoveSubmenu(menu, submenu, groupToggle);
+  };
+  const closeSubmenu = () => {
+    if (submenu.hidden) return;
+    submenu.hidden = true;
+    groupToggle.setAttribute('aria-expanded', 'false');
+    toggleCaret.textContent = '▸';
+  };
+
+  groupToggle.addEventListener('mouseenter', openSubmenu);
   groupToggle.addEventListener('click', () => {
-    const open = groupToggle.getAttribute('aria-expanded') === 'true';
-    groupToggle.setAttribute('aria-expanded', String(!open));
-    groupList.hidden = open;
-    toggleCaret.textContent = open ? '▸' : '▾';
-    positionMoveMenu(menu, row);
+    if (submenu.hidden) openSubmenu();
+    else closeSubmenu();
   });
+  for (const child of menu.children) {
+    if (child !== groupToggle && child.classList.contains('move-item')) {
+      child.addEventListener('mouseenter', closeSubmenu);
+    }
+  }
 
   separator();
-  addAction('Delete', () => deleteSession(sessionId));
+  addAction('Delete', () => deleteSession(sessionId), 'danger');
 
   row.appendChild(menu);
   moveMenu = menu;
