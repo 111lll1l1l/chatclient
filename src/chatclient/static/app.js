@@ -2508,6 +2508,7 @@ function resetProfileForm() {
   renderHeaderRows({});
   $('profile-form').hidden = true;
   $('add-profile').hidden = false;
+  $('settings-error').hidden = true;
 }
 
 /* The form stays hidden until "Add profile" or "Edit" asks for it. */
@@ -2522,6 +2523,7 @@ function startNewProfile() {
 
 function editProfile(profile) {
   state.editingProfileId = profile.id;
+  $('settings-error').hidden = true;
   $('profile-form-title').textContent = `Edit ${profile.name}`;
   $('profile-name').value = profile.name;
   $('profile-base-url').value = profile.base_url;
@@ -2570,6 +2572,7 @@ async function activateProfile(id) {
   try {
     await api(`/api/profiles/${id}/activate`, { method: 'POST' });
     await loadProfiles();
+    $('settings-error').hidden = true;
     renderProfileList();
     renderPanel();
   } catch (err) {
@@ -2589,6 +2592,7 @@ async function deleteProfile(profile) {
     state.modelLists.delete(profile.id);
     await loadProfiles();
     if (state.editingProfileId === profile.id) resetProfileForm();
+    $('settings-error').hidden = true;
     renderProfileList();
     renderPanel();
   } catch (err) {

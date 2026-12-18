@@ -55,6 +55,9 @@ list scrolls. The profile form is hidden by default so the dialog stays compact;
 **Add profile** opens it blank and **Edit** opens it filled in, while **Cancel**
 (or saving) hides it again. The form scrolls on its own when the window is too
 short. Click outside the dialog, press Escape, or use its **×** to close it.
+Errors (such as a Base URL without `http://` or `https://`) show in a red notice
+at the top of the dialog, above the list and form, so they are always visible
+without scrolling.
 
 Deleting a chat, a group of chats, or a provider profile uses an in-app
 confirmation card rather than the browser's default `confirm` box: Cancel is

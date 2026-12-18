@@ -190,7 +190,7 @@ Three areas:
   Fetching models also reads each model's `capabilities.reasoning.effort` and offers only the levels that model reports; a provider that reports nothing gets all seven, and a level already saved on the chat is never hidden.
 
   Each profile keeps its own saved list. Switching the profile in the panel switches the list with it, and a slow answer for a profile the user has already left is discarded rather than applied to the new one.
-- **Settings dialog** — manage profiles and choose the active one. It is a column with a fixed header: only the profile list scrolls (the form scrolls internally if the window is too short); a click outside, Escape, or × closes it. The profile form is hidden until **Add profile** or **Edit** is clicked (Cancel or saving hides it), keeping the dialog compact; the empty list says "No profiles yet."
+- **Settings dialog** — manage profiles and choose the active one. It is a column with a fixed header: only the profile list scrolls (the form scrolls internally if the window is too short); a click outside, Escape, or × closes it. The profile form is hidden until **Add profile** or **Edit** is clicked (Cancel or saving hides it), keeping the dialog compact; the empty list says "No profiles yet." Errors appear in a red notice at the top of the dialog outside the scrolling list and form, so they stay visible without scrolling.
 - **Destructive actions** — deleting a chat, selected chats, a group or a profile opens a compact in-app confirmation card (title, message, Cancel, red Delete) instead of the browser's default dialog. Cancel has focus, and Escape or a backdrop click cancels.
 
 ## Testing
