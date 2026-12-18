@@ -92,8 +92,9 @@ opens its actions menu:
 - **Duplicate** creates a copy with the same settings, messages, title and
   timestamps and opens it; the original is left as it was. Only the id differs,
   so the two rows look alike in the list.
-- **Move to group** lists **No group**, every group and **New group…**, with the
-  current group marked. **Delete** removes the chat after a confirmation.
+- **Move to group ▸** reveals the group choices — **No group**, every group and
+  **New group…**, with the current group marked — and folds them away again
+  when clicked. **Delete** removes the chat after a confirmation.
 
 You can also drag a chat row onto a group section (or onto **Ungrouped**) to move
 it; the target highlights while you drag.
@@ -101,10 +102,11 @@ it; the target highlights while you drag.
 Every saved message in an open chat gets a **Branch** button on hover (always
 shown on touch). It creates and opens a new session with the same title,
 settings and group, containing the conversation up to and including that
-message; the original is untouched. The copy is created now (so it appears as a
-new chat), while the copied messages keep their own timestamps. Branching at a
-user message lets you send a different follow-up; branching at an assistant
-message keeps that answer.
+message; the original is untouched. The copy keeps the source's creation time
+and takes the chosen message's time as its update time, so it shows that
+earlier time in the list; copied messages keep their own timestamps. Branching
+at a user message lets you send a different follow-up; branching at an
+assistant message keeps that answer.
 
 Chats can be organised into **groups** (folders):
 

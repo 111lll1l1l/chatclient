@@ -704,6 +704,22 @@ function closeMoveMenuOnEscape(event) {
   if (event.key === 'Escape') closeMoveMenu();
 }
 
+function positionMoveMenu(menu, row) {
+  // Keep the menu on screen: below the row, or above it when there is no room.
+  const rowBox = row.getBoundingClientRect();
+  const gap = 2;
+  const edge = 8;
+  const width = Math.min(Math.max(rowBox.width - 12, 170), window.innerWidth - edge * 2);
+  menu.style.width = `${width}px`;
+  menu.style.left = `${Math.max(edge, Math.min(rowBox.left + 6, window.innerWidth - width - edge))}px`;
+  const menuBox = menu.getBoundingClientRect();
+  let top = rowBox.bottom + gap;
+  if (top + menuBox.height > window.innerHeight - edge && rowBox.top - gap - menuBox.height >= edge) {
+    top = rowBox.top - gap - menuBox.height;
+  }
+  menu.style.top = `${Math.max(edge, Math.min(top, window.innerHeight - menuBox.height - edge))}px`;
+}
+
 function openMoveMenu(sessionId, row) {
   closeMoveMenu();
   const menu = document.createElement('div');
@@ -723,17 +739,6 @@ function openMoveMenu(sessionId, row) {
     menu.appendChild(button);
   };
 
-  const addItem = (label, current, action) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'move-item' + (current ? ' current' : '');
-    button.setAttribute('role', 'menuitemradio');
-    button.setAttribute('aria-checked', String(current));
-    button.textContent = label;
-    button.addEventListener('click', action);
-    menu.appendChild(button);
-  };
-
   const separator = () => {
     const line = document.createElement('div');
     line.className = 'move-separator';
@@ -744,10 +749,34 @@ function openMoveMenu(sessionId, row) {
   addAction('Duplicate', () => duplicateSession(sessionId));
   separator();
 
-  const heading = document.createElement('div');
-  heading.className = 'move-heading';
-  heading.textContent = 'Move to group';
-  menu.appendChild(heading);
+  // The group list is folded away until its toggle is clicked, keeping the menu short.
+  const groupToggle = document.createElement('button');
+  groupToggle.type = 'button';
+  groupToggle.className = 'move-item move-group-toggle';
+  groupToggle.setAttribute('aria-expanded', 'false');
+  const toggleLabel = document.createElement('span');
+  toggleLabel.textContent = 'Move to group';
+  const toggleCaret = document.createElement('span');
+  toggleCaret.className = 'move-caret';
+  toggleCaret.setAttribute('aria-hidden', 'true');
+  toggleCaret.textContent = '▸';
+  groupToggle.append(toggleLabel, toggleCaret);
+
+  const groupList = document.createElement('div');
+  groupList.className = 'move-group-list';
+  groupList.hidden = true;
+  menu.append(groupToggle, groupList);
+
+  const addItem = (label, current, action) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'move-item' + (current ? ' current' : '');
+    button.setAttribute('role', 'menuitemradio');
+    button.setAttribute('aria-checked', String(current));
+    button.textContent = label;
+    button.addEventListener('click', action);
+    groupList.appendChild(button);
+  };
 
   const current = state.assignments[sessionId];
   addItem('No group', !current, () => assignSession(sessionId, null));
@@ -758,6 +787,15 @@ function openMoveMenu(sessionId, row) {
     closeMoveMenu();
     startNewGroup(sessionId);
   });
+
+  groupToggle.addEventListener('click', () => {
+    const open = groupToggle.getAttribute('aria-expanded') === 'true';
+    groupToggle.setAttribute('aria-expanded', String(!open));
+    groupList.hidden = open;
+    toggleCaret.textContent = open ? '▸' : '▾';
+    positionMoveMenu(menu, row);
+  });
+
   separator();
   addAction('Delete', () => deleteSession(sessionId));
 
@@ -768,20 +806,7 @@ function openMoveMenu(sessionId, row) {
     moveMenuTrigger = trigger;
     trigger.setAttribute('aria-expanded', 'true');
   }
-
-  // Keep the menu on screen: below the row, or above it when there is no room.
-  const rowBox = row.getBoundingClientRect();
-  const gap = 2;
-  const edge = 8;
-  const width = Math.min(Math.max(rowBox.width - 12, 170), window.innerWidth - edge * 2);
-  menu.style.width = `${width}px`;
-  menu.style.left = `${Math.max(edge, Math.min(rowBox.left + 6, window.innerWidth - width - edge))}px`;
-  const menuBox = menu.getBoundingClientRect();
-  let top = rowBox.bottom + gap;
-  if (top + menuBox.height > window.innerHeight - edge && rowBox.top - gap - menuBox.height >= edge) {
-    top = rowBox.top - gap - menuBox.height;
-  }
-  menu.style.top = `${Math.max(edge, Math.min(top, window.innerHeight - menuBox.height - edge))}px`;
+  positionMoveMenu(menu, row);
 
   document.addEventListener('click', closeMoveMenuOnOutside, true);
   document.addEventListener('keydown', closeMoveMenuOnEscape, true);

@@ -309,20 +309,20 @@ class SessionStore:
     def branch(self, session_id: str, up_to: int) -> Session:
         """A new session with the same settings and messages through ``up_to``.
 
-        ``up_to`` is a 0-based message index, inclusive. The copy is created
-        now (its own created_at/updated_at), keeps the source title and each
-        copied message's own timestamp, and leaves the source untouched.
+        ``up_to`` is a 0-based message index, inclusive. The copy keeps the
+        source's title, settings and ``created_at``, and its ``updated_at`` is
+        the time of the last copied message; each copied message keeps its own
+        timestamp. The source is untouched.
         """
         with self._lock(session_id):
             source = self._read(self._path(session_id), session_id)
         if not 0 <= up_to < len(source.messages):
             raise ValueError("Message index out of range.")
-        now = now_iso()
         copy = Session(
             id=uuid.uuid4().hex,
             title=source.title,
-            created_at=now,
-            updated_at=now,
+            created_at=source.created_at,
+            updated_at=source.messages[up_to].created_at,
             profile_id=source.profile_id,
             model=source.model,
             system_prompt=source.system_prompt,

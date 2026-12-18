@@ -657,7 +657,8 @@ async def test_branching_a_session_from_the_middle(
     await chat(client, session["id"], {"content": "question"})
     source = (await client.get(f"/api/sessions/{session['id']}")).json()
 
-    # Branch after the first message: only the question is copied.
+    # Branch after the first message: only the question is copied. The copy's
+    # update time is the time of that message, and it keeps the source's creation time.
     response = await client.post(f"/api/sessions/{session['id']}/branch", json={"up_to": 0})
     assert response.status_code == 201
     copy = response.json()
@@ -666,16 +667,18 @@ async def test_branching_a_session_from_the_middle(
     assert (copy["title"], copy["model"], copy["system_prompt"]) == (
         source["title"], "test-model", "be brief"
     )
-    assert copy["created_at"] == copy["updated_at"]
+    assert copy["updated_at"] == source["messages"][0]["created_at"]
+    assert copy["created_at"] == source["created_at"]
     assert copy["title"] == "question"
 
-    # Branch at the end: both messages are copied.
+    # Branch at the end: both messages are copied; its time is the answer's time.
     full = await client.post(f"/api/sessions/{session['id']}/branch", json={"up_to": 1})
     assert full.status_code == 201
     assert [(m["role"], m["content"]) for m in full.json()["messages"]] == [
         ("user", "question"),
         ("assistant", "answer"),
     ]
+    assert full.json()["updated_at"] == source["messages"][1]["created_at"]
 
     # The source is untouched and the copies are real sessions.
     original = await client.get(f"/api/sessions/{session['id']}")

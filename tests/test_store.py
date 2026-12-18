@@ -146,25 +146,34 @@ def test_branch_copies_messages_up_to_an_index(
             "2026-12-10T10:00:01+08:00",  # append 1
             "2026-12-10T10:00:02+08:00",  # append 2
             "2026-12-10T10:00:03+08:00",  # append 3
-            "2026-12-10T10:00:04+08:00",  # branch
         ]
     )
     monkeypatch.setattr("chatclient.store.now_iso", lambda: next(clock))
     source = store.create(profile_id="p", model="m", system_prompt="s", temperature=1.1, reasoning_effort="high")
-    for role, content in (("user", "one"), ("assistant", "two"), ("user", "three")):
-        store.append_message(source.id, Message(role=role, content=content, created_at=f"t-{content}"))
+    for role, content, when in (
+        ("user", "one", "2026-12-10T10:00:01+08:00"),
+        ("assistant", "two", "2026-12-10T10:00:02+08:00"),
+        ("user", "three", "2026-12-10T10:00:03+08:00"),
+    ):
+        store.append_message(source.id, Message(role=role, content=content, created_at=when))
     source = store.get(source.id)
 
     copy = store.branch(source.id, 1)
 
     assert copy.id != source.id
     assert [m.content for m in copy.messages] == ["one", "two"]
-    assert [m.created_at for m in copy.messages] == ["t-one", "t-two"]
+    assert [m.created_at for m in copy.messages] == [
+        "2026-12-10T10:00:01+08:00",
+        "2026-12-10T10:00:02+08:00",
+    ]
     assert (copy.title, copy.profile_id, copy.model, copy.system_prompt) == (
         source.title, "p", "m", "s"
     )
     assert (copy.temperature, copy.reasoning_effort) == (1.1, "high")
-    assert copy.created_at == copy.updated_at == "2026-12-10T10:00:04+08:00"
+    # The copy is as old as the conversation it holds: its update time is the
+    # last copied message's time, and its creation time is the source's.
+    assert copy.created_at == source.created_at == "2026-12-10T10:00:00+08:00"
+    assert copy.updated_at == "2026-12-10T10:00:02+08:00"
     # The source is untouched.
     assert [m.content for m in store.get(source.id).messages] == ["one", "two", "three"]
     assert store.get(source.id).updated_at == source.updated_at

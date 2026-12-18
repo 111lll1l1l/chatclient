@@ -421,13 +421,16 @@ body.resizing { cursor: col-resize; user-select: none; }
 .move-item:hover { background: var(--raised); }
 .move-item.current { color: var(--accent); font-weight: 600; }
 .move-separator { height: 1px; margin: 4px 2px; background: var(--border); }
-.move-heading {
-  padding: 4px 8px 2px;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+.move-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text);
 }
+.move-caret { font-size: 10px; color: var(--muted); flex-shrink: 0; }
+.move-group-list[hidden] { display: none; }
+.move-group-list .move-item { padding-left: 16px; }
 
 .session { position: relative; display: flex; align-items: stretch; border-radius: 6px; }
 .session.current:not(.selected) { background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }
