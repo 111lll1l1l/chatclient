@@ -707,13 +707,16 @@ function closeMoveMenuOnEscape(event) {
 const ROW_MENU_WIDTH = 176;
 
 function positionMoveMenu(menu, row) {
-  // Keep the menu on screen: below the row, or above it when there is no room.
+  // Anchor under/over the row, with the menu's right edge lined up with the ⋯
+  // button so it sits directly above or below that button.
   const rowBox = row.getBoundingClientRect();
+  const button = row.querySelector('.session-more');
+  const buttonBox = (button || row).getBoundingClientRect();
   const gap = 2;
   const edge = 8;
   const width = Math.min(ROW_MENU_WIDTH, window.innerWidth - edge * 2);
   menu.style.width = `${width}px`;
-  menu.style.left = `${Math.max(edge, Math.min(rowBox.left + 6, window.innerWidth - width - edge))}px`;
+  menu.style.left = `${Math.max(edge, Math.min(buttonBox.right - width, window.innerWidth - width - edge))}px`;
   const menuBox = menu.getBoundingClientRect();
   let top = rowBox.bottom + gap;
   if (top + menuBox.height > window.innerHeight - edge && rowBox.top - gap - menuBox.height >= edge) {

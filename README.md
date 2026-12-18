@@ -97,7 +97,9 @@ opens its actions menu:
   **New group…**, the current group marked. It opens on hover or click.
   **Delete** (shown in red) removes the chat after a confirmation.
 
-The row menu is a compact 176 px wide.
+The row menu is a compact 176 px wide. It is right-aligned with its **⋯** button
+and opens directly below the row (or directly above it when there is no room
+below), staying inside the sidebar.
 
 You can also drag a chat row onto a group section (or onto **Ungrouped**) to move
 it; the target highlights while you drag.
