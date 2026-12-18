@@ -1535,19 +1535,33 @@ function currentRun() {
   return state.current ? runs.get(state.current.id) || null : null;
 }
 
+/* The Send button is only live when a message could actually be sent: the box
+ * has text, or the chat ends on an unanswered user question (empty-box resend).
+ * Its grey/blue disabled/enabled look follows the same rule. */
+function syncSendState() {
+  const running = Boolean(currentRun());
+  const session = state.current;
+  const last = session && session.messages.length ? session.messages[session.messages.length - 1] : null;
+  const awaiting = Boolean(!running && last && last.role === 'user');
+  const hasText = Boolean($('input').value.trim());
+  const canSend = !running && (hasText || awaiting);
+  const send = $('send');
+  send.disabled = !canSend;
+  send.title = canSend
+    ? (hasText ? 'Send message' : 'Answer the last question')
+    : 'Type a message to send';
+  $('input').placeholder = awaiting
+    ? 'Send to answer the last question, or type a follow-up…'
+    : 'Message…';
+}
+
 function updateComposer() {
   const running = Boolean(currentRun());
   $('send').hidden = running;
   $('stop').hidden = !running;
   $('streaming-badge').hidden = !running;
   document.body.classList.toggle('streaming', running);
-  const session = state.current;
-  const last = session && session.messages.length ? session.messages[session.messages.length - 1] : null;
-  // A chat ending on an unanswered user message (e.g. branched from one) can
-  // resend that question with an empty input; say so in the placeholder.
-  $('input').placeholder = !running && last && last.role === 'user'
-    ? 'Send to answer the last question, or type a follow-up…'
-    : 'Message...';
+  syncSendState();
   renderPanel();
 }
 
@@ -2694,7 +2708,10 @@ function bindEvents() {
       send();
     }
   });
-  $('input').addEventListener('input', () => autoGrow($('input')));
+  $('input').addEventListener('input', () => {
+    autoGrow($('input'));
+    syncSendState();
+  });
 
   $('session-profile').addEventListener('change', onProfileChange);
   $('session-model').addEventListener('focus', onModelFieldFocus);

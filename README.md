@@ -123,7 +123,9 @@ at an assistant message keeps that answer. Branching at a user message leaves
 that question unanswered at the end of the copy: press **Send** (or Enter) with
 the empty box to ask it again without adding a second user message — the input
 placeholder says so — or type a follow-up to append one. Any chat that ends on
-an unanswered user message behaves the same way.
+an unanswered user message behaves the same way. The **Send** button is grey and
+disabled while there is nothing to send, and turns blue as soon as there is text
+in the box or an unanswered question it can resend.
 
 Chats can be organised into **groups** (folders):
 
