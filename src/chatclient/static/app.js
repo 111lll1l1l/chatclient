@@ -268,6 +268,37 @@ async function duplicateSession(id) {
   }
 }
 
+/* Copy a chat up to and including one of its messages and open the copy. */
+async function branchSession(upTo) {
+  if (!state.current) return;
+  const sourceId = state.current.id;
+  try {
+    const copy = await api(`/api/sessions/${sourceId}/branch`, {
+      method: 'POST',
+      body: { up_to: upTo }
+    });
+    // The branch joins the group its source was in.
+    const groupId = state.assignments[sourceId];
+    if (groupId) {
+      await api(`/api/sessions/${copy.id}/group`, { method: 'PUT', body: { group_id: groupId } });
+      state.assignments[copy.id] = groupId;
+    }
+    state.current = copy;
+    rememberCurrentSession();
+    expandSessionGroup(copy.id);
+    clearPending();
+    hideError();
+    await loadSessions();
+    stickToBottom = true;
+    renderAll();
+    scrollToBottom(true);
+    showCurrentInSidebar();
+    $('input').focus();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
 /* ---------------------------------------------------------------------------
  * Groups
  * ------------------------------------------------------------------------ */
@@ -637,21 +668,36 @@ async function assignSession(sessionId, groupId) {
   }
 }
 
-/* The move menu opens under a chat row: pick a group, leave it, or start a new
- * one. It is the only place a chat's group is set. */
+/* The per-chat menu (⋯): rename, duplicate, move between groups, delete.
+ * It opens under the row and is the only place a chat's group is set here. */
 
 let moveMenu = null;
+let moveMenuTrigger = null;
 
 function closeMoveMenu() {
   if (!moveMenu) return;
   moveMenu.remove();
   moveMenu = null;
+  if (moveMenuTrigger) {
+    moveMenuTrigger.setAttribute('aria-expanded', 'false');
+    moveMenuTrigger = null;
+  }
   document.removeEventListener('click', closeMoveMenuOnOutside, true);
   document.removeEventListener('keydown', closeMoveMenuOnEscape, true);
+  document.removeEventListener('scroll', closeMoveMenuOnScroll, true);
+  window.removeEventListener('resize', closeMoveMenu);
 }
 
 function closeMoveMenuOnOutside(event) {
-  if (moveMenu && !moveMenu.contains(event.target)) closeMoveMenu();
+  if (!moveMenu || moveMenu.contains(event.target)) return;
+  // The ⋯ button toggles its own menu; let its click handler decide.
+  if (moveMenuTrigger && event.target.closest('.session-more') === moveMenuTrigger) return;
+  closeMoveMenu();
+}
+
+function closeMoveMenuOnScroll(event) {
+  if (moveMenu && moveMenu.contains(event.target)) return;
+  closeMoveMenu();
 }
 
 function closeMoveMenuOnEscape(event) {
@@ -664,6 +710,19 @@ function openMoveMenu(sessionId, row) {
   menu.className = 'move-menu';
   menu.setAttribute('role', 'menu');
 
+  const addAction = (label, action) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'move-item';
+    button.setAttribute('role', 'menuitem');
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      closeMoveMenu();
+      action();
+    });
+    menu.appendChild(button);
+  };
+
   const addItem = (label, current, action) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -675,23 +734,59 @@ function openMoveMenu(sessionId, row) {
     menu.appendChild(button);
   };
 
+  const separator = () => {
+    const line = document.createElement('div');
+    line.className = 'move-separator';
+    menu.appendChild(line);
+  };
+
+  addAction('Rename', () => renameSession(sessionId, row.querySelector('.session-open')));
+  addAction('Duplicate', () => duplicateSession(sessionId));
+  separator();
+
+  const heading = document.createElement('div');
+  heading.className = 'move-heading';
+  heading.textContent = 'Move to group';
+  menu.appendChild(heading);
+
   const current = state.assignments[sessionId];
   addItem('No group', !current, () => assignSession(sessionId, null));
   for (const group of state.groups) {
     addItem(group.name, current === group.id, () => assignSession(sessionId, group.id));
   }
-  const separator = document.createElement('div');
-  separator.className = 'move-separator';
-  menu.appendChild(separator);
   addItem('New group…', false, () => {
     closeMoveMenu();
     startNewGroup(sessionId);
   });
+  separator();
+  addAction('Delete', () => deleteSession(sessionId));
 
   row.appendChild(menu);
   moveMenu = menu;
+  const trigger = row.querySelector('.session-more');
+  if (trigger) {
+    moveMenuTrigger = trigger;
+    trigger.setAttribute('aria-expanded', 'true');
+  }
+
+  // Keep the menu on screen: below the row, or above it when there is no room.
+  const rowBox = row.getBoundingClientRect();
+  const gap = 2;
+  const edge = 8;
+  const width = Math.min(Math.max(rowBox.width - 12, 170), window.innerWidth - edge * 2);
+  menu.style.width = `${width}px`;
+  menu.style.left = `${Math.max(edge, Math.min(rowBox.left + 6, window.innerWidth - width - edge))}px`;
+  const menuBox = menu.getBoundingClientRect();
+  let top = rowBox.bottom + gap;
+  if (top + menuBox.height > window.innerHeight - edge && rowBox.top - gap - menuBox.height >= edge) {
+    top = rowBox.top - gap - menuBox.height;
+  }
+  menu.style.top = `${Math.max(edge, Math.min(top, window.innerHeight - menuBox.height - edge))}px`;
+
   document.addEventListener('click', closeMoveMenuOnOutside, true);
   document.addEventListener('keydown', closeMoveMenuOnEscape, true);
+  document.addEventListener('scroll', closeMoveMenuOnScroll, true);
+  window.addEventListener('resize', closeMoveMenu);
 }
 
 function startRename() {
@@ -1726,42 +1821,21 @@ function sessionItem(session) {
 
   open.addEventListener('click', () => openSession(session.id));
 
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'session-delete';
-  remove.textContent = '×';
-  remove.title = 'Delete chat';
-  remove.setAttribute('aria-label', `Delete ${session.title}`);
-  remove.addEventListener('click', () => deleteSession(session.id));
-
-  const rename = document.createElement('button');
-  rename.type = 'button';
-  rename.className = 'session-rename';
-  rename.textContent = '✎';
-  rename.title = 'Rename chat';
-  rename.setAttribute('aria-label', `Rename ${session.title}`);
-  rename.addEventListener('click', () => renameSession(session.id, open));
-
-  const duplicate = document.createElement('button');
-  duplicate.type = 'button';
-  duplicate.className = 'session-duplicate';
-  duplicate.textContent = '⧉';
-  duplicate.title = 'Duplicate chat';
-  duplicate.setAttribute('aria-label', `Duplicate ${session.title}`);
-  duplicate.addEventListener('click', () => duplicateSession(session.id));
-
-  const move = document.createElement('button');
-  move.type = 'button';
-  move.className = 'session-move';
-  move.textContent = '⇥';
-  move.title = 'Move to group';
-  move.setAttribute('aria-label', `Move ${session.title} to a group`);
-  move.addEventListener('click', (event) => {
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'session-more';
+  more.textContent = '⋯';
+  more.title = 'Chat actions';
+  more.setAttribute('aria-label', `Actions for ${session.title}`);
+  more.setAttribute('aria-haspopup', 'menu');
+  more.setAttribute('aria-expanded', 'false');
+  more.addEventListener('click', (event) => {
     event.stopPropagation();
-    openMoveMenu(session.id, item);
+    if (more.getAttribute('aria-expanded') === 'true') closeMoveMenu();
+    else openMoveMenu(session.id, item);
   });
 
-  item.append(open, move, duplicate, rename, remove);
+  item.append(open, more);
   return item;
 }
 
@@ -1778,7 +1852,9 @@ function renderMessages() {
     }));
     return;
   }
-  for (const message of session.messages) box.appendChild(messageElement(message));
+  for (const [index, message] of session.messages.entries()) {
+    box.appendChild(messageElement(message, index));
+  }
 
   // A reply still arriving is shown live, from the run's own buffer.
   const run = runs.get(session.id);
@@ -1840,7 +1916,18 @@ function messageCopyButton(getText) {
   return button;
 }
 
-function messageHead(label, getText, model = '') {
+function messageBranchButton(index) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'message-branch';
+  button.textContent = 'Branch';
+  button.title = 'Create a copy of this chat up to this message';
+  button.setAttribute('aria-label', 'Create a copy of this chat up to this message');
+  button.addEventListener('click', () => branchSession(index));
+  return button;
+}
+
+function messageHead(label, getText, model = '', branchIndex = null) {
   const head = document.createElement('div');
   head.className = 'message-head';
   const name = document.createElement('span');
@@ -1854,14 +1941,20 @@ function messageHead(label, getText, model = '') {
     head.append(chip);
   }
   if (getText) head.append(messageCopyButton(getText));
+  if (branchIndex !== null) head.append(messageBranchButton(branchIndex));
   return head;
 }
 
-function messageElement(message) {
+function messageElement(message, index = null) {
   const el = document.createElement('article');
   el.className = `message ${message.role}`;
   const isUser = message.role === 'user';
-  el.append(messageHead(isUser ? 'You' : 'Assistant', () => message.content, isUser ? '' : message.model));
+  el.append(messageHead(
+    isUser ? 'You' : 'Assistant',
+    () => message.content,
+    isUser ? '' : message.model,
+    index
+  ));
   if (message.role === 'assistant' && hasReasoning(message.reasoning)) {
     el.appendChild(reasoningElement(message.reasoning));
   }

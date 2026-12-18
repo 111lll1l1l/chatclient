@@ -83,21 +83,32 @@ provider's model list and then offers only the levels that model reports (all of
 them when the provider says nothing). A level already saved on the chat stays
 selectable even if the model does not list it.
 
-To rename a chat, click the **✎** button on its row in the sidebar (or
-double-click the title of the open chat). Enter saves, Escape cancels. A rename
-does not change the chat's update time, so the list does not reorder.
+Each chat row has a single **⋯** button (shown on hover, always on touch) that
+opens its actions menu:
 
-The **⧉** button on a row duplicates the chat: a copy with the same settings,
-messages, title and timestamps is created and opened, and the original is left
-as it was. Only the id differs, so the two rows look alike in the list.
+- **Rename** edits the title inline; Enter saves, Escape cancels. A rename does
+  not change the chat's update time, so the list does not reorder. (You can also
+  double-click the title of the open chat.)
+- **Duplicate** creates a copy with the same settings, messages, title and
+  timestamps and opens it; the original is left as it was. Only the id differs,
+  so the two rows look alike in the list.
+- **Move to group** lists **No group**, every group and **New group…**, with the
+  current group marked. **Delete** removes the chat after a confirmation.
+
+You can also drag a chat row onto a group section (or onto **Ungrouped**) to move
+it; the target highlights while you drag.
+
+Every saved message in an open chat gets a **Branch** button on hover (always
+shown on touch). It creates and opens a new session with the same title,
+settings and group, containing the conversation up to and including that
+message; the original is untouched. The copy is created now (so it appears as a
+new chat), while the copied messages keep their own timestamps. Branching at a
+user message lets you send a different follow-up; branching at an assistant
+message keeps that answer.
 
 Chats can be organised into **groups** (folders):
 
 - **New group** in the sidebar footer creates one; Enter saves, Escape cancels.
-- The **⇥** button on a chat row opens a menu: pick a group, **No group**, or
-  **New group…** — the last creates the group and puts that chat in it. You can
-  also drag a chat row onto a group (or onto **Ungrouped**) to move it; the
-  target highlights while you drag.
 - Click a group's header to fold or unfold it; the folded state is remembered in
   the browser. The **▾/▸** icon in the sidebar header folds or unfolds every
   group at once (including Ungrouped). Creating, duplicating or opening a chat

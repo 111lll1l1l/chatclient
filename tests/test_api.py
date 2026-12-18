@@ -648,6 +648,54 @@ async def test_duplicating_a_session(client: httpx.AsyncClient, upstream: Upstre
     assert (await client.post(f"/api/sessions/{'0' * 32}/duplicate")).status_code == 404
 
 
+async def test_branching_a_session_from_the_middle(
+    client: httpx.AsyncClient, upstream: Upstream
+) -> None:
+    upstream.handler = lambda request: stream("answer")
+    await add_profile(client)
+    session = await add_session(client, model="test-model", system_prompt="be brief")
+    await chat(client, session["id"], {"content": "question"})
+    source = (await client.get(f"/api/sessions/{session['id']}")).json()
+
+    # Branch after the first message: only the question is copied.
+    response = await client.post(f"/api/sessions/{session['id']}/branch", json={"up_to": 0})
+    assert response.status_code == 201
+    copy = response.json()
+    assert copy["id"] != session["id"]
+    assert [(m["role"], m["content"]) for m in copy["messages"]] == [("user", "question")]
+    assert (copy["title"], copy["model"], copy["system_prompt"]) == (
+        source["title"], "test-model", "be brief"
+    )
+    assert copy["created_at"] == copy["updated_at"]
+    assert copy["title"] == "question"
+
+    # Branch at the end: both messages are copied.
+    full = await client.post(f"/api/sessions/{session['id']}/branch", json={"up_to": 1})
+    assert full.status_code == 201
+    assert [(m["role"], m["content"]) for m in full.json()["messages"]] == [
+        ("user", "question"),
+        ("assistant", "answer"),
+    ]
+
+    # The source is untouched and the copies are real sessions.
+    original = await client.get(f"/api/sessions/{session['id']}")
+    assert len(original.json()["messages"]) == 2
+    assert (await client.get(f"/api/sessions/{copy['id']}")).status_code == 200
+    ids = {s["id"] for s in (await client.get("/api/sessions")).json()["sessions"]}
+    assert {session["id"], copy["id"], full.json()["id"]} <= ids
+
+    # Out-of-range and negative indexes are refused; unknown sessions are 404.
+    assert (
+        await client.post(f"/api/sessions/{session['id']}/branch", json={"up_to": 2})
+    ).status_code == 422
+    assert (
+        await client.post(f"/api/sessions/{session['id']}/branch", json={"up_to": -1})
+    ).status_code == 422
+    assert (
+        await client.post(f"/api/sessions/{'0' * 32}/branch", json={"up_to": 0})
+    ).status_code == 404
+
+
 # --- profiles ---------------------------------------------------------------
 
 

@@ -137,6 +137,50 @@ def test_update_refuses_protected_fields(store: SessionStore, field: str) -> Non
         store.update(session.id, **{field: "x"})
 
 
+def test_branch_copies_messages_up_to_an_index(
+    store: SessionStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = iter(
+        [
+            "2026-12-10T10:00:00+08:00",  # create
+            "2026-12-10T10:00:01+08:00",  # append 1
+            "2026-12-10T10:00:02+08:00",  # append 2
+            "2026-12-10T10:00:03+08:00",  # append 3
+            "2026-12-10T10:00:04+08:00",  # branch
+        ]
+    )
+    monkeypatch.setattr("chatclient.store.now_iso", lambda: next(clock))
+    source = store.create(profile_id="p", model="m", system_prompt="s", temperature=1.1, reasoning_effort="high")
+    for role, content in (("user", "one"), ("assistant", "two"), ("user", "three")):
+        store.append_message(source.id, Message(role=role, content=content, created_at=f"t-{content}"))
+    source = store.get(source.id)
+
+    copy = store.branch(source.id, 1)
+
+    assert copy.id != source.id
+    assert [m.content for m in copy.messages] == ["one", "two"]
+    assert [m.created_at for m in copy.messages] == ["t-one", "t-two"]
+    assert (copy.title, copy.profile_id, copy.model, copy.system_prompt) == (
+        source.title, "p", "m", "s"
+    )
+    assert (copy.temperature, copy.reasoning_effort) == (1.1, "high")
+    assert copy.created_at == copy.updated_at == "2026-12-10T10:00:04+08:00"
+    # The source is untouched.
+    assert [m.content for m in store.get(source.id).messages] == ["one", "two", "three"]
+    assert store.get(source.id).updated_at == source.updated_at
+
+
+def test_branch_refuses_a_missing_index(store: SessionStore) -> None:
+    session = store.create()
+    with pytest.raises(ValueError):
+        store.branch(session.id, 0)
+    store.append_message(session.id, Message(role="user", content="one", created_at=now_iso()))
+    with pytest.raises(ValueError):
+        store.branch(session.id, 1)
+    with pytest.raises(ValueError):
+        store.branch(session.id, -1)
+
+
 def test_delete_removes_the_file(store: SessionStore) -> None:
     session = store.create()
     store.delete(session.id)

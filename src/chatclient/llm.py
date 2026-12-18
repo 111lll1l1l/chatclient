@@ -18,7 +18,7 @@ _ERROR_BODY_LIMIT = 400
 
 # OpenCode Go asks clients to identify themselves with their own name instead
 # of the HTTP library's default.
-USER_AGENT = f"chatclient/{__version__}"
+USER_AGENT = f"chatclient"
 
 
 class UpstreamError(Exception):

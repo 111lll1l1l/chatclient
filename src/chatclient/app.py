@@ -100,6 +100,11 @@ class ChatBody(BaseModel):
     retry: bool = False
 
 
+class BranchBody(BaseModel):
+    # 0-based index of the last message kept in the copy.
+    up_to: int = Field(ge=0)
+
+
 class GroupBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
@@ -410,6 +415,17 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
             return sessions.duplicate(session_id)
         except (SessionNotFound, InvalidSessionId):
             raise HTTPException(status_code=404, detail="Session not found.") from None
+        except CorruptSession as exc:
+            raise HTTPException(status_code=500, detail=f"Session file is unreadable: {exc}") from None
+
+    @app.post("/api/sessions/{session_id}/branch", status_code=201)
+    async def branch_session(session_id: str, body: BranchBody) -> Session:
+        try:
+            return sessions.branch(session_id, body.up_to)
+        except (SessionNotFound, InvalidSessionId):
+            raise HTTPException(status_code=404, detail="Session not found.") from None
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
         except CorruptSession as exc:
             raise HTTPException(status_code=500, detail=f"Session file is unreadable: {exc}") from None
 
