@@ -1326,7 +1326,18 @@ async function send({ retry = false } = {}) {
   if (!session || runs.has(session.id)) return;
   const input = $('input');
   const content = input.value;
-  if (!retry && !content.trim()) return;
+  if (!retry && !content.trim()) {
+    // A trailing user message with no reply yet — such as a chat branched at
+    // a user message — can be sent again as-is. Pressing Send on the empty
+    // box asks for its answer without appending a second copy of the question.
+    const last = session.messages.length ? session.messages[session.messages.length - 1] : null;
+    if (!last || last.role !== 'user') return;
+    retry = true;
+    if (content) {
+      input.value = '';
+      autoGrow(input);
+    }
+  }
 
   await flushPanel();
   if (!state.current || state.current.id !== session.id || runs.has(session.id)) return;
@@ -1530,6 +1541,13 @@ function updateComposer() {
   $('stop').hidden = !running;
   $('streaming-badge').hidden = !running;
   document.body.classList.toggle('streaming', running);
+  const session = state.current;
+  const last = session && session.messages.length ? session.messages[session.messages.length - 1] : null;
+  // A chat ending on an unanswered user message (e.g. branched from one) can
+  // resend that question with an empty input; say so in the placeholder.
+  $('input').placeholder = !running && last && last.role === 'user'
+    ? 'Send to answer the last question, or type a follow-up…'
+    : 'Message...';
   renderPanel();
 }
 

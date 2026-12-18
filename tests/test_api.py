@@ -187,6 +187,32 @@ async def test_retry_needs_a_trailing_user_message(client: httpx.AsyncClient, up
     assert upstream.requests == []
 
 
+async def test_a_branch_at_a_user_message_is_answered_by_retry(
+    client: httpx.AsyncClient, upstream: Upstream
+) -> None:
+    upstream.handler = lambda request: stream("first answer")
+    await add_profile(client)
+    session = await add_session(client, model="test-model")
+    await chat(client, session["id"], {"content": "question"})
+
+    # Branch at the user message: the copy ends on that unanswered question.
+    branch = (await client.post(f"/api/sessions/{session['id']}/branch", json={"up_to": 0})).json()
+    assert [(m["role"], m["content"]) for m in branch["messages"]] == [("user", "question")]
+
+    upstream.handler = lambda request: stream("branched answer")
+    response = await chat(client, branch["id"], {"retry": True})
+    assert [name for name, _ in parse_events(response.text)] == ["token", "done"]
+    saved = await saved_session(client, branch["id"])
+    assert [(m["role"], m["content"]) for m in saved["messages"]] == [
+        ("user", "question"),
+        ("assistant", "branched answer"),
+    ]
+    # The question was resent, not appended a second time; the original is untouched.
+    sent = json.loads(upstream.requests[-1].content)
+    assert [m["role"] for m in sent["messages"]] == ["user"]
+    assert len((await saved_session(client, session["id"]))["messages"]) == 2
+
+
 async def test_empty_message_is_rejected(client: httpx.AsyncClient) -> None:
     await add_profile(client)
     session = await add_session(client, model="test-model")

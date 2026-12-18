@@ -119,8 +119,11 @@ settings and group, containing the conversation up to and including that
 message; the original is untouched. The copy keeps the source's creation time
 and takes the chosen message's time as its update time, so it shows that
 earlier time in the list; copied messages keep their own timestamps. Branching
-at a user message lets you send a different follow-up; branching at an
-assistant message keeps that answer.
+at an assistant message keeps that answer. Branching at a user message leaves
+that question unanswered at the end of the copy: press **Send** (or Enter) with
+the empty box to ask it again without adding a second user message — the input
+placeholder says so — or type a follow-up to append one. Any chat that ends on
+an unanswered user message behaves the same way.
 
 Chats can be organised into **groups** (folders):
 
