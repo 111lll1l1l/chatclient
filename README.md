@@ -255,6 +255,11 @@ delimiters; code blocks are left as written. The Reasoning block opens while the
 model thinks and folds once the answer starts — click it at any time, including
 while the answer is still arriving, and it stays the way you set it.
 
+Chat settings (the right panel) stay hidden or shown the way you left them: the
+choice is remembered by the browser and restored on refresh. With the panel
+hidden the conversation keeps a small margin (about 4%) on each side instead of
+touching the edges or shrinking to a narrow centered column.
+
 On a narrow window the chat list and chat settings become drawers: **☰** opens
 the list, **⚙** opens settings, and **×** closes either. The open list dims the
 chat behind it — pick a chat, press its **×**, or tap outside to put it away.

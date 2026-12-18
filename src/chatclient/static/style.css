@@ -550,10 +550,12 @@ button.icon[hidden] { display: none; }
 .empty h3 { margin: 0 0 4px; font-size: 16px; color: var(--text); }
 .empty p { margin: 0 0 14px; }
 
-/* The column uses the full chat width (minus #messages' padding), so it stays
- * aligned with the composer and hiding the settings panel does not leave wide
- * empty margins. */
-.message { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+/* The column uses the full width of the chat area when the settings panel is
+ * open. With the panel hidden the chat area is much wider, so leave a small
+ * centered margin on each side (about 4%) rather than touching the edges or
+ * shrinking to an 860px column. */
+.message { display: flex; flex-direction: column; gap: 5px; width: 100%; margin: 0 auto; }
+#app.panel-closed .message { max-width: 92%; }
 .message-head { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; min-width: 0; }
 .message-head > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-model {

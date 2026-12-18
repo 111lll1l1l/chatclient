@@ -2365,9 +2365,17 @@ function hideError() {
   $('error-banner').hidden = true;
 }
 
-function setPanelClosed(closed) {
+function setPanelClosed(closed, { persist = true } = {}) {
   $('app').classList.toggle('panel-closed', closed);
   $('toggle-panel').setAttribute('aria-expanded', String(!closed));
+  if (persist) localStorage.setItem('chatclient.panelClosed', closed ? '1' : '0');
+}
+
+/* Restore the panel's hidden/shown choice from the last visit in this browser. */
+function loadPanelState() {
+  const saved = localStorage.getItem('chatclient.panelClosed');
+  if (saved === '1') setPanelClosed(true, { persist: false });
+  else if (saved === '0') setPanelClosed(false, { persist: false });
 }
 
 function updateSidebarScrim() {
@@ -2715,8 +2723,11 @@ async function init() {
   bindEvents();
   loadSidebarWidth();
   syncSelectModeButton();
+  loadPanelState();
   if (isNarrow()) {
-    setPanelClosed(true);
+    // On a phone-width window the panel is a closed overlay by default; this
+    // does not overwrite the remembered choice for wider windows.
+    setPanelClosed(true, { persist: false });
     setSidebarClosed(true);
   }
   try {
