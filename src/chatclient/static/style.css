@@ -22,7 +22,7 @@ html, body { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -150,7 +150,7 @@ h3 { font-size: 14px; }
  * chat still fit on the row. */
 #new-chat { white-space: nowrap; flex-shrink: 0; }
 #app.sidebar-compact .sidebar-head { padding: 8px; gap: 4px; }
-#app.sidebar-compact .sidebar-head h1 { font-size: 15px; }
+#app.sidebar-compact .sidebar-head h1 { font-size: 14px; }
 #app.sidebar-compact .sidebar-head-actions { gap: 2px; }
 #app.sidebar-compact .sidebar-head-actions button.icon { width: 26px; height: 26px; font-size: 14px; }
 #app.sidebar-compact #new-chat { padding: 4px 8px; font-size: 13px; }
@@ -262,7 +262,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   border-radius: 50%;
   background: transparent;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1;
 }
 .search-clear:hover:not(:disabled) { background: var(--raised); color: var(--text); }
@@ -549,7 +549,7 @@ button.icon {
   background: transparent;
   border: 1px solid transparent;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1;
 }
 button.icon:hover:not(:disabled) { background: var(--raised); border-color: var(--border); color: var(--text); }
