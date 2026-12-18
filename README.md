@@ -51,8 +51,14 @@ The base URL must include `/v1` when the provider requires it. Local providers
 such as Ollama (`http://localhost:11434/v1`) work without an API key.
 
 The Settings dialog keeps its title and close button in place while the profile
-list scrolls; the form below scrolls on its own only when the window is too
+list scrolls. The profile form is hidden by default so the dialog stays compact;
+**Add profile** opens it blank and **Edit** opens it filled in, while **Cancel**
+(or saving) hides it again. The form scrolls on its own when the window is too
 short. Click outside the dialog, press Escape, or use its **×** to close it.
+
+Deleting a chat, a group of chats, or a provider profile uses an in-app
+confirmation card rather than the browser's default `confirm` box: Cancel is
+focused first, Delete is red, and Escape or clicking the backdrop cancels.
 
 A profile can send **custom headers** with every request. In *Settings*, add a
 name/value row; a value may contain `{session_id}`, which becomes that chat's

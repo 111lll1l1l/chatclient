@@ -130,8 +130,11 @@
     </div>
     <p id="settings-hint" class="hint"></p>
     <ul id="profile-list"></ul>
+    <div class="profile-list-actions">
+      <button id="add-profile" type="button" class="primary">Add profile</button>
+    </div>
 
-    <form id="profile-form" autocomplete="off">
+    <form id="profile-form" autocomplete="off" hidden>
       <h3 id="profile-form-title">New profile</h3>
       <div class="field-row">
         <div>
@@ -159,10 +162,19 @@
       </div>
       <p id="settings-error" class="error" hidden></p>
       <div class="dialog-actions">
-        <button id="profile-cancel" type="button" hidden>Cancel edit</button>
+        <button id="profile-cancel" type="button" hidden>Cancel</button>
         <button type="submit" class="primary">Save profile</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-message"></p>
+    <div class="confirm-actions">
+      <button id="confirm-cancel" type="button">Cancel</button>
+      <button id="confirm-ok" type="button" class="danger-solid">Delete</button>
+    </div>
   </dialog>
 
   <script src="/static/vendor/marked.min.js"></script>

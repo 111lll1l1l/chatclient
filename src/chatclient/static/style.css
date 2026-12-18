@@ -39,6 +39,8 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button.primary:hover:not(:disabled) { filter: brightness(1.1); }
+button.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+button.danger-solid:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--danger); }
 
 input, select, textarea {
   width: 100%;
@@ -783,6 +785,26 @@ dialog {
  * too only if the window is too short for it). */
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: var(--overlay); }
+
+/* A compact in-app confirmation instead of the browser's alert box. */
+#confirm-dialog {
+  width: min(400px, 90vw);
+  max-height: none;
+  padding: 18px 18px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.28);
+  overflow: visible;
+}
+#confirm-dialog h2 { font-size: 16px; }
+#confirm-dialog p {
+  margin: 8px 0 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .dialog-head {
   flex-shrink: 0;
   display: flex;
@@ -803,6 +825,9 @@ dialog::backdrop { background: var(--overlay); }
   flex-direction: column;
   gap: 8px;
 }
+.profile-list-actions { flex-shrink: 0; display: flex; padding: 0 16px 14px; }
+.profile-list-actions[hidden] { display: none; }
+#profile-form[hidden] { display: none; }
 #profile-list li {
   display: flex;
   align-items: center;

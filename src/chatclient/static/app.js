@@ -49,6 +49,35 @@ let modelMenuIndex = -1; // highlighted row in the model menu
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/* An in-app confirmation dialog, instead of the browser's default confirm. */
+let confirmResolve = null;
+
+function confirmAction({ title, message, confirmLabel = 'Delete' }) {
+  const dialog = $('confirm-dialog');
+  if (confirmResolve) {
+    const previous = confirmResolve;
+    confirmResolve = null;
+    if (dialog.open) dialog.close();
+    previous(false);
+  }
+  $('confirm-title').textContent = title;
+  $('confirm-message').textContent = message;
+  $('confirm-ok').textContent = confirmLabel;
+  dialog.showModal();
+  $('confirm-cancel').focus();
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+  });
+}
+
+function closeConfirm(result) {
+  const dialog = $('confirm-dialog');
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  if (dialog.open) dialog.close();
+  if (resolve) resolve(result);
+}
+
 const activeProfile = () => state.profiles.find((p) => p.id === state.activeProfileId) || null;
 const profileById = (id) => state.profiles.find((p) => p.id === id) || null;
 const sessionProfile = (session) => (session && profileById(session.profile_id)) || activeProfile();
@@ -214,7 +243,12 @@ async function newChat(groupId = null) {
 
 async function deleteSession(id) {
   const session = state.sessions.find((s) => s.id === id);
-  if (!window.confirm(`Delete "${session ? session.title : 'this chat'}"? This cannot be undone.`)) return;
+  const ok = await confirmAction({
+    title: 'Delete chat?',
+    message: `Delete "${session ? session.title : 'this chat'}"? This cannot be undone.`,
+    confirmLabel: 'Delete chat'
+  });
+  if (!ok) return;
   // Stop a reply for this chat first: its text has nowhere to go once the file
   // is gone.
   const run = runs.get(id);
@@ -473,7 +507,12 @@ async function deleteSelected() {
   const ids = [...state.selected];
   if (!ids.length) return;
   const label = ids.length === 1 ? 'this chat' : `${ids.length} chats`;
-  if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+  const ok = await confirmAction({
+    title: ids.length === 1 ? 'Delete chat?' : `Delete ${ids.length} chats?`,
+    message: `Delete ${label}? This cannot be undone.`,
+    confirmLabel: 'Delete'
+  });
+  if (!ok) return;
   // Stop any reply that is still arriving in the selected chats first.
   for (const id of ids) {
     const run = runs.get(id);
@@ -641,7 +680,12 @@ async function renameGroup(group, toggleEl) {
 async function deleteGroup(group) {
   const count = state.sessions.filter((session) => state.assignments[session.id] === group.id).length;
   const note = count ? ` Its ${count} chat${count > 1 ? 's' : ''} become ungrouped.` : '';
-  if (!window.confirm(`Delete the group "${group.name}"?${note}`)) return;
+  const ok = await confirmAction({
+    title: 'Delete group?',
+    message: `Delete the group "${group.name}"?${note}`,
+    confirmLabel: 'Delete group'
+  });
+  if (!ok) return;
   try {
     await api(`/api/groups/${group.id}`, { method: 'DELETE' });
     state.collapsedGroups.delete(group.id);
@@ -2361,7 +2405,7 @@ function renderProfileList() {
   if (!state.profiles.length) {
     const item = document.createElement('li');
     item.className = 'hint';
-    item.textContent = 'No profiles yet. Add one below.';
+    item.textContent = 'No profiles yet.';
     list.appendChild(item);
     return;
   }
@@ -2462,6 +2506,18 @@ function resetProfileForm() {
   $('profile-api-key').placeholder = 'sk-…';
   $('profile-cancel').hidden = true;
   renderHeaderRows({});
+  $('profile-form').hidden = true;
+  $('add-profile').hidden = false;
+}
+
+/* The form stays hidden until "Add profile" or "Edit" asks for it. */
+function startNewProfile() {
+  resetProfileForm();
+  $('profile-form').hidden = false;
+  $('add-profile').hidden = true;
+  $('profile-cancel').hidden = false;
+  $('profile-form').scrollTop = 0;
+  $('profile-name').focus();
 }
 
 function editProfile(profile) {
@@ -2473,6 +2529,9 @@ function editProfile(profile) {
   $('profile-api-key').placeholder = profile.has_key ? 'Leave blank to keep the current key' : 'No key set';
   $('profile-default-model').value = profile.default_model;
   renderHeaderRows(profile.headers);
+  $('add-profile').hidden = true;
+  $('profile-form').hidden = false;
+  $('profile-form').scrollTop = 0;
   $('profile-cancel').hidden = false;
   $('profile-name').focus();
 }
@@ -2519,12 +2578,17 @@ async function activateProfile(id) {
 }
 
 async function deleteProfile(profile) {
-  if (!window.confirm(`Delete the profile "${profile.name}"? Sessions using it fall back to the active profile.`)) return;
+  const ok = await confirmAction({
+    title: 'Delete profile?',
+    message: `Delete the profile "${profile.name}"? Sessions using it fall back to the active profile.`,
+    confirmLabel: 'Delete profile'
+  });
+  if (!ok) return;
   try {
     await api(`/api/profiles/${profile.id}`, { method: 'DELETE' });
     state.modelLists.delete(profile.id);
     await loadProfiles();
-    resetProfileForm();
+    if (state.editingProfileId === profile.id) resetProfileForm();
     renderProfileList();
     renderPanel();
   } catch (err) {
@@ -2624,6 +2688,19 @@ function bindEvents() {
 
   $('profile-form').addEventListener('submit', saveProfile);
   $('profile-cancel').addEventListener('click', resetProfileForm);
+  $('add-profile').addEventListener('click', startNewProfile);
+  $('confirm-cancel').addEventListener('click', () => closeConfirm(false));
+  $('confirm-ok').addEventListener('click', () => closeConfirm(true));
+  $('confirm-dialog').addEventListener('click', (event) => {
+    if (event.target === $('confirm-dialog')) closeConfirm(false);
+  });
+  $('confirm-dialog').addEventListener('close', () => {
+    if (confirmResolve && !$('confirm-dialog').open) {
+      const resolve = confirmResolve;
+      confirmResolve = null;
+      resolve(false);
+    }
+  });
   $('add-header').addEventListener('click', () => {
     const row = addHeaderRow();
     row.querySelector('.header-name').focus();
