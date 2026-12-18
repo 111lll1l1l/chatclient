@@ -152,7 +152,9 @@ Chats can be organised into **groups** (folders):
 - Chats outside any group appear under **Ungrouped**, which folds and unfolds
   like a group (and remembers it in the browser too).
 - Drag the sidebar's right edge to resize it (200–420 px, remembered in the
-  browser); double-click the edge to reset it to 260 px.
+  browser); double-click the edge to reset it to 260 px. **New chat** stays on
+  one line: below 250 px the header tightens its paddings and icons so the
+  title, icon buttons and **New chat** still fit on the row.
 
 **Search** sits at the top of the sidebar (or press <kbd>Ctrl</kbd>+<kbd>K</kbd>).
 It looks through every chat's title and messages, case-insensitively, and shows

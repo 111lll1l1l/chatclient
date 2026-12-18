@@ -143,7 +143,17 @@ h3 { font-size: 14px; }
   padding: 12px;
   border-bottom: 1px solid var(--border);
 }
-.sidebar-head-actions { display: flex; align-items: center; gap: 4px; }
+.sidebar-head-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.sidebar-head h1 { white-space: nowrap; flex-shrink: 0; }
+/* The New chat label stays on one line; near the 200 px sidebar minimum the
+ * header tightens its padding and icons so Chats, both icon buttons and New
+ * chat still fit on the row. */
+#new-chat { white-space: nowrap; flex-shrink: 0; }
+#app.sidebar-compact .sidebar-head { padding: 8px; gap: 4px; }
+#app.sidebar-compact .sidebar-head h1 { font-size: 15px; }
+#app.sidebar-compact .sidebar-head-actions { gap: 2px; }
+#app.sidebar-compact .sidebar-head-actions button.icon { width: 26px; height: 26px; font-size: 14px; }
+#app.sidebar-compact #new-chat { padding: 4px 8px; font-size: 13px; }
 button.icon[aria-pressed="true"] { background: var(--raised); border-color: var(--border); color: var(--accent); }
 .icon.narrow-only { display: none; }
 /* Readable but light: these buttons are all quiet until hovered. */

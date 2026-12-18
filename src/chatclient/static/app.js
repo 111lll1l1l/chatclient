@@ -603,9 +603,14 @@ function onSessionDrop(event) {
  * Sidebar width
  * ------------------------------------------------------------------------ */
 
+const COMPACT_SIDEBAR_WIDTH = 250;
+
 function applySidebarWidth(pixels) {
   const width = Math.max(200, Math.min(420, Math.round(pixels)));
   $('app').style.setProperty('--sidebar-width', `${width}px`);
+  // Below this width the header tightens its paddings/icons so "New chat"
+  // keeps its label on one line.
+  $('app').classList.toggle('sidebar-compact', width < COMPACT_SIDEBAR_WIDTH);
   return width;
 }
 
