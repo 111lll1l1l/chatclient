@@ -103,7 +103,10 @@ opens its actions menu:
   so the two rows look alike in the list.
 - **Move to group ▸** opens a submenu beside the menu — to the right, flipping
   left when there is no room — with **No group**, every group and
-  **New group…**, the current group marked. It opens on hover or click.
+  **New group…**, the current group marked. It opens on hover or click, and
+  folds again when the pointer leaves it or its trigger (below or to the sides),
+  moves to another main action, or the menu closes; a short grace lets the
+  pointer cross the small gap from **Move to group** into the submenu.
   **Delete** (shown in red) removes the chat after a confirmation.
 
 The row menu is a compact 176 px wide. It is right-aligned with its **⋯** button

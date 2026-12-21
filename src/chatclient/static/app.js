@@ -722,8 +722,17 @@ async function assignSession(sessionId, groupId) {
 
 let moveMenu = null;
 let moveMenuTrigger = null;
+let submenuCloseTimer = null;
+
+function cancelSubmenuClose() {
+  if (submenuCloseTimer) {
+    clearTimeout(submenuCloseTimer);
+    submenuCloseTimer = null;
+  }
+}
 
 function closeMoveMenu() {
+  cancelSubmenuClose();
   if (!moveMenu) return;
   moveMenu.remove();
   moveMenu = null;
@@ -871,6 +880,7 @@ function openMoveMenu(sessionId, row) {
   });
 
   const openSubmenu = () => {
+    cancelSubmenuClose();
     if (!submenu.hidden) return;
     submenu.hidden = false;
     groupToggle.setAttribute('aria-expanded', 'true');
@@ -878,13 +888,34 @@ function openMoveMenu(sessionId, row) {
     positionMoveSubmenu(menu, submenu, groupToggle);
   };
   const closeSubmenu = () => {
+    cancelSubmenuClose();
     if (submenu.hidden) return;
     submenu.hidden = true;
     groupToggle.setAttribute('aria-expanded', 'false');
     toggleCaret.textContent = '▸';
   };
+  // Leaving the submenu or its trigger (to the left, below, anywhere) folds it
+  // after a short grace period. That lets the pointer cross the small gap
+  // between the "Move to group" item and the submenu without it vanishing.
+  const scheduleSubmenuClose = () => {
+    cancelSubmenuClose();
+    submenuCloseTimer = setTimeout(closeSubmenu, 160);
+  };
 
   groupToggle.addEventListener('mouseenter', openSubmenu);
+  groupToggle.addEventListener('mouseleave', (event) => {
+    if (event.relatedTarget && submenu.contains(event.relatedTarget)) return;
+    scheduleSubmenuClose();
+  });
+  submenu.addEventListener('mouseenter', cancelSubmenuClose);
+  submenu.addEventListener('mouseleave', (event) => {
+    if (event.relatedTarget && groupToggle.contains(event.relatedTarget)) return;
+    scheduleSubmenuClose();
+  });
+  menu.addEventListener('mouseleave', (event) => {
+    if (event.relatedTarget && submenu.contains(event.relatedTarget)) return;
+    scheduleSubmenuClose();
+  });
   groupToggle.addEventListener('click', () => {
     if (submenu.hidden) openSubmenu();
     else closeSubmenu();
