@@ -79,7 +79,8 @@ secrets in the **API key** field, not in a header.
 
 To pick a model from what the provider offers, use **Fetch** in *Session
 settings*. It loads the provider's model list into a dropdown under the model
-field; click or arrow-key to choose, or keep typing a name of your own.
+field; click or arrow-key to choose, or keep typing a name of your own. Clicking
+the model field selects its current name, so typing replaces it directly.
 
 **Thinking level** in *Session settings* is sent as `reasoning_effort`: **None**,
 **Minimal**, **Low**, **Medium**, **High**, **Xhigh** or **Max**, for providers

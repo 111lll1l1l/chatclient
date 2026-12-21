@@ -1303,8 +1303,10 @@ function onModelFieldFocus() {
 }
 
 function onModelFieldClick() {
+  // Clicking the field selects its current model name, so typing replaces it.
   // Focus alone is not enough: after a choice the field keeps focus, so a
   // second click would not fire another focus event.
+  $('session-model').select();
   if (state.models.length && !isModelMenuOpen()) openModelMenu();
 }
 
