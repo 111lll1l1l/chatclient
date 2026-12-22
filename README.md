@@ -154,10 +154,12 @@ Chats can be organised into **groups** (folders):
   renames the group; **×** deletes it — deleting it leaves its chats ungrouped.
 - An empty group says "No chats yet"; with no chats and no groups at all, the
   sidebar offers a **New chat** button.
-- The **⇅** button in the sidebar footer toggles the group order: creation order
-  (default) or by the update time of each group's latest chat, newest first.
-  Empty groups go last and **Ungrouped** stays at the bottom; the choice is
-  remembered in the browser.
+- The **⇅** button in the sidebar footer toggles the group order: your manual
+  order (default) or by the update time of each group's latest chat, newest
+  first. In manual order, drag a group's header to move it above or below
+  another group (or onto **Ungrouped** to put it last); the order is saved on
+  the server. Empty groups go last when activity-sorted, and **Ungrouped**
+  stays at the bottom; the sort choice is remembered in the browser.
 - Chats outside any group appear under **Ungrouped**, which folds and unfolds
   like a group (and remembers it in the browser too).
 - Drag the sidebar's right edge to resize it (200–420 px, remembered in the

@@ -45,6 +45,28 @@ def test_rename_unknown_group(store: GroupStore) -> None:
         store.rename("nope", "x")
 
 
+def test_reorder_groups(store: GroupStore) -> None:
+    for name in ("Work", "Life", "Play"):
+        store.create(name)
+    store.assign("a", "work")
+
+    data = store.reorder(["life", "play", "work"])
+    assert [g.id for g in data.groups] == ["life", "play", "work"]
+    assert [g.id for g in store.load().groups] == ["life", "play", "work"]
+    # Reordering only changes the list order; names and assignments stay.
+    assert [g.name for g in data.groups] == ["Life", "Play", "Work"]
+    assert store.load().assignments == {"a": "work"}
+
+
+def test_reorder_groups_refuses_an_incomplete_or_unknown_order(store: GroupStore) -> None:
+    for name in ("Work", "Life"):
+        store.create(name)
+    for bad in (["work"], ["work", "work"], ["work", "life", "nope"], [], ["nope", "life"]):
+        with pytest.raises(ValueError):
+            store.reorder(bad)
+    assert [g.id for g in store.load().groups] == ["work", "life"]
+
+
 def test_assign_and_unassign(store: GroupStore) -> None:
     store.create("Work")
     store.assign("session-1", "work")

@@ -573,6 +573,26 @@ async def test_groups_and_their_chats(client: httpx.AsyncClient) -> None:
     assert (await client.delete("/api/groups/nope")).status_code == 404
 
 
+async def test_reordering_groups(client: httpx.AsyncClient) -> None:
+    session = await add_session(client, model="m")
+    for name in ("Work", "Life", "Play"):
+        await client.post("/api/groups", json={"name": name})
+    await client.put(f"/api/sessions/{session['id']}/group", json={"group_id": "work"})
+
+    response = await client.put("/api/groups/order", json={"ids": ["life", "play", "work"]})
+    assert response.status_code == 200
+    assert [g["id"] for g in response.json()["groups"]] == ["life", "play", "work"]
+    listed = (await client.get("/api/groups")).json()
+    assert [g["id"] for g in listed["groups"]] == ["life", "play", "work"]
+    assert listed["assignments"] == {session["id"]: "work"}
+
+    # The order must list every group exactly once.
+    for bad in (["life", "work"], ["life", "life", "work"], ["life", "work", "nope"], []):
+        response = await client.put("/api/groups/order", json={"ids": bad})
+        assert response.status_code == 422, bad
+    assert [g["id"] for g in (await client.get("/api/groups")).json()["groups"]] == ["life", "play", "work"]
+
+
 async def test_bulk_assign_and_delete(client: httpx.AsyncClient) -> None:
     first = await add_session(client, model="m")
     second = await add_session(client, model="m")

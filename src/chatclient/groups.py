@@ -92,6 +92,19 @@ class GroupStore:
             self.save(data)
             return data
 
+    def reorder(self, group_ids: list[str]) -> Groups:
+        """Put the groups in the given order; it must list every group once."""
+        with self._lock:
+            data = self.load()
+            by_id = {group.id: group for group in data.groups}
+            if len(group_ids) != len(set(group_ids)):
+                raise ValueError("Group ids must be unique.")
+            if set(group_ids) != set(by_id):
+                raise ValueError("The order must list every group exactly once.")
+            data.groups = [by_id[group_id] for group_id in group_ids]
+            self.save(data)
+            return data
+
     def assign(self, session_id: str, group_id: str | None) -> Groups:
         """Put a session in a group, or in none when ``group_id`` is None."""
         with self._lock:

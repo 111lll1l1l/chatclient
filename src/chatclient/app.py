@@ -109,6 +109,11 @@ class GroupBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 
+class GroupOrder(BaseModel):
+    # Every current group id, in the desired order.
+    ids: list[str] = Field(default_factory=list, max_length=1000)
+
+
 class GroupAssign(BaseModel):
     # None takes the session out of its group.
     group_id: str | None = None
@@ -322,6 +327,17 @@ def create_app(data_dir: Path | None = None, http_client: httpx.AsyncClient | No
             data = groups.rename(group_id, body.name)
         except GroupNotFound:
             raise HTTPException(status_code=404, detail="Group not found.") from None
+        return {
+            "groups": [group.model_dump() for group in data.groups],
+            "assignments": data.assignments,
+        }
+
+    @app.put("/api/groups/order")
+    async def reorder_groups(body: GroupOrder) -> dict[str, Any]:
+        try:
+            data = groups.reorder(body.ids)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
         return {
             "groups": [group.model_dump() for group in data.groups],
             "assignments": data.assignments,

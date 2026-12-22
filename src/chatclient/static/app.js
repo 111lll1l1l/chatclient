@@ -600,6 +600,108 @@ function onSessionDrop(event) {
 }
 
 /* ---------------------------------------------------------------------------
+ * Dragging group headers to reorder them
+ * ------------------------------------------------------------------------ */
+
+/* Only the manual order can be dragged; when groups are sorted by latest
+ * activity the order is computed, so dragging is off (and the saved manual
+ * order comes back when that sort is turned off again). */
+
+let draggedGroupId = null;
+
+function canReorderGroups() {
+  return !state.sortGroupsByActivity && !state.selecting && !state.search.query;
+}
+
+function clearGroupDropTargets() {
+  for (const group of $('session-list').querySelectorAll('.group.drop-before, .group.drop-after')) {
+    group.classList.remove('drop-before', 'drop-after');
+  }
+}
+
+function stopGroupDragging() {
+  for (const group of $('session-list').querySelectorAll('.group.dragging')) group.classList.remove('dragging');
+  clearGroupDropTargets();
+}
+
+function onGroupDragStart(event) {
+  if (!canReorderGroups()) return;
+  const toggle = event.target.closest('.group-toggle');
+  if (!toggle) return;
+  const group = toggle.closest('.group');
+  if (!group || !group.dataset.groupId) return;
+  draggedGroupId = group.dataset.groupId;
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', draggedGroupId);
+  }
+  group.classList.add('dragging');
+}
+
+function onGroupDragEnd() {
+  draggedGroupId = null;
+  stopGroupDragging();
+}
+
+/* A real group takes before/after based on its header's midpoint; the
+ * Ungrouped section means "after every group". */
+function groupDropSpot(event, target) {
+  if (!target.dataset.groupId) return 'end';
+  const head = target.querySelector('.group-head');
+  if (!head) return 'end';
+  const rect = head.getBoundingClientRect();
+  return event.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+}
+
+function onGroupDragOver(event) {
+  if (!draggedGroupId) return;
+  const target = event.target.closest('li.group');
+  if (!target) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  clearGroupDropTargets();
+  if (target.dataset.groupId === draggedGroupId) return;
+  const spot = groupDropSpot(event, target);
+  if (spot === 'end') target.classList.add('drop-before');
+  else target.classList.add(spot === 'after' ? 'drop-after' : 'drop-before');
+}
+
+function onGroupDrop(event) {
+  if (!draggedGroupId) return;
+  const target = event.target.closest('li.group');
+  if (!target) return;
+  event.preventDefault();
+  const movedId = draggedGroupId;
+  draggedGroupId = null;
+  stopGroupDragging();
+  const targetId = target.dataset.groupId;
+  if (targetId === movedId) return;
+  const order = state.groups.map((group) => group.id).filter((id) => id !== movedId);
+  if (!targetId) {
+    order.push(movedId);
+  } else {
+    const spot = groupDropSpot(event, target);
+    const index = order.indexOf(targetId);
+    if (index === -1) return;
+    order.splice(spot === 'after' ? index + 1 : index, 0, movedId);
+  }
+  const current = state.groups.map((group) => group.id);
+  if (order.join('\u0000') === current.join('\u0000')) return;
+  reorderGroups(order);
+}
+
+async function reorderGroups(ids) {
+  try {
+    const data = await api('/api/groups/order', { method: 'PUT', body: { ids } });
+    state.groups = data.groups;
+    state.assignments = data.assignments;
+    renderSessions();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+/* ---------------------------------------------------------------------------
  * Sidebar width
  * ------------------------------------------------------------------------ */
 
@@ -1644,12 +1746,13 @@ function renderSessions() {
   updateSelectionBar();
 }
 
-/* The groups in the order they are listed. By default: creation order. With
- * sorting by activity: the group whose newest chat changed most recently
- * comes first, empty groups go last, and creation order breaks ties. */
+/* The groups in the order they are listed. The default is the saved manual
+ * order (drag group headers to change it). With sorting by activity: the group
+ * whose newest chat changed most recently comes first, empty groups go last,
+ * and the manual order breaks ties. */
 function orderedGroups(byGroup) {
   if (!state.sortGroupsByActivity) return state.groups;
-  const created = new Map(state.groups.map((group, index) => [group.id, index]));
+  const manual = new Map(state.groups.map((group, index) => [group.id, index]));
   const newest = (group) => {
     let time = -Infinity;
     for (const session of byGroup.get(group.id) || []) {
@@ -1665,7 +1768,7 @@ function orderedGroups(byGroup) {
     const emptyB = timeB === -Infinity;
     if (emptyA !== emptyB) return emptyA ? 1 : -1;
     if (!emptyA && timeA !== timeB) return timeB - timeA;
-    return created.get(a.id) - created.get(b.id);
+    return manual.get(a.id) - manual.get(b.id);
   });
 }
 
@@ -1675,8 +1778,8 @@ function syncSortGroups() {
   button.setAttribute('aria-pressed', String(state.sortGroupsByActivity));
   button.setAttribute('aria-label', 'Sort groups by latest chat activity');
   button.title = state.sortGroupsByActivity
-    ? 'Sorted by latest activity — click for creation order'
-    : 'Sort groups by latest activity';
+    ? 'Sorted by latest activity — click for manual order'
+    : 'Manual order — drag group headers to reorder, or click to sort by latest activity';
 }
 
 function toggleSortGroups() {
@@ -1919,6 +2022,10 @@ function groupSection(group, label, sessions) {
   count.textContent = String(sessions.length);
   toggle.append(caret, name, count);
   toggle.addEventListener('click', () => toggleGroup(key));
+  // Group headers are drag handles only when the manual order is active.
+  const reorderable = Boolean(group) && canReorderGroups();
+  toggle.draggable = reorderable;
+  if (reorderable) toggle.title = 'Drag to reorder groups; click to fold or unfold';
 
   head.appendChild(toggle);
 
@@ -2699,6 +2806,10 @@ function bindEvents() {
   $('session-list').addEventListener('dragend', onSessionDragEnd);
   $('session-list').addEventListener('dragover', onSessionDragOver);
   $('session-list').addEventListener('drop', onSessionDrop);
+  $('session-list').addEventListener('dragstart', onGroupDragStart);
+  $('session-list').addEventListener('dragend', onGroupDragEnd);
+  $('session-list').addEventListener('dragover', onGroupDragOver);
+  $('session-list').addEventListener('drop', onGroupDrop);
   window.addEventListener('resize', updateSidebarScrim);
   $('open-settings').addEventListener('click', () => openSettings());
   $('search').addEventListener('input', onSearchInput);

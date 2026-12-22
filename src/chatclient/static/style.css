@@ -395,6 +395,23 @@ body.resizing { cursor: col-resize; user-select: none; }
   outline-offset: -1px;
 }
 .group.drop-target > .group-head .group-toggle { color: var(--accent); }
+/* Manual reordering: the header's toggle is the drag handle. */
+.group-toggle[draggable="true"] { cursor: grab; }
+.group.dragging > .group-head { opacity: 0.45; }
+.group.dragging .group-toggle { cursor: grabbing; }
+.group.drop-before, .group.drop-after { position: relative; }
+.group.drop-before::before, .group.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.group.drop-before::before { top: -3px; }
+.group.drop-after::after { bottom: -3px; }
 .sidebar-empty { padding: 28px 14px; text-align: center; color: var(--muted); font-size: 13px; }
 .sidebar-empty p { margin: 0 0 12px; }
 .session[draggable="true"] .session-open { cursor: grab; }
