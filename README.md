@@ -261,7 +261,10 @@ says so, rather than presenting the fragment as a finished answer.
 
 Every message has a **Copy** button on hover: the answer copies its Markdown
 source, the question its text, and a reply still streaming copies what has
-arrived so far. Code blocks show their language and have a copy button too.
+arrived so far. Code blocks show their language and have a copy button too. The
+model name chip beside **Assistant** is a copy button of its own: click it (or
+press Enter on it) to copy the model name, with a brief **Copied** label before
+the name returns.
 
 Formulas are rendered with KaTeX from `$…$`, `$$…$$`, `\(…\)` and `\[…\]`
 delimiters; code blocks are left as written. The Reasoning block opens while the

@@ -2191,15 +2191,17 @@ function reasoningElement(text, { open = false, streaming = false } = {}) {
   return details;
 }
 
-/* Copies text to the clipboard and reports on the button itself. */
-async function copyToClipboard(text, button) {
+/* Copies text to the clipboard and reports on the button itself. The label
+ * comes back after a moment; a second copy restarts that timer. */
+async function copyToClipboard(text, button, restore = 'Copy') {
+  if (button._copyReset) clearTimeout(button._copyReset);
   try {
     await navigator.clipboard.writeText(text);
     button.textContent = 'Copied';
   } catch {
     button.textContent = 'Failed';
   }
-  setTimeout(() => { button.textContent = 'Copy'; }, 1200);
+  button._copyReset = setTimeout(() => { button.textContent = restore; }, 1200);
 }
 
 function messageCopyButton(getText) {
@@ -2230,10 +2232,13 @@ function messageHead(label, getText, model = '', branchIndex = null) {
   name.textContent = label;
   head.append(name);
   if (model) {
-    const chip = document.createElement('span');
+    const chip = document.createElement('button');
+    chip.type = 'button';
     chip.className = 'message-model';
     chip.textContent = model;
-    chip.title = model;
+    chip.title = `Copy model name: ${model}`;
+    chip.setAttribute('aria-label', `Copy model name ${model}`);
+    chip.addEventListener('click', () => copyToClipboard(model, chip, model));
     head.append(chip);
   }
   if (getText) head.append(messageCopyButton(getText));
